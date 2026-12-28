@@ -5,7 +5,7 @@ import {
   todayISO, addDays, monthRange, pct, dayOf,
 } from '../ui.js';
 import { TZ, ACCENTS, APP_VERSION } from '../config.js';
-import { perfilActivo, hashPin, cambiarPin, cerrarSesion } from '../session.js';
+import { perfilActivo, cerrarSesion } from '../session.js';
 import { bindCOPInput, formatCOPInput, parseCOP } from '../cop-input.js';
 import { batchSkipReasons } from '../bancolombia-text.js';
 import { findAutomaticTwins, findDuplicatePairs } from '../tx-dupes.js';
@@ -821,17 +821,13 @@ function cardProfileSheet(c) {
     title: c ? 'Editar tarjeta/cuenta' : 'Nueva tarjeta o cuenta',
     note: 'Los últimos 4 dígitos vienen tal cual en la alerta del banco ("terminada en 1234" o "cuenta *1234").',
     fields: [
-      {
-        key: 'profile_id', label: 'Perfil', type: 'select', value: c?.profile_id || state.profileId,
-        options: state.profiles.map((p) => ({ value: p.id, label: `${p.emoji || ''} ${p.name}` })),
-      },
       { key: 'last4', label: 'Últimos 4 dígitos', value: c?.last4 || '', placeholder: '1234' },
       { key: 'label', label: 'Etiqueta (opcional)', value: c?.label || '', placeholder: 'Tarjeta débito' },
     ],
     onSave: (v) => {
       const last4 = v.last4.trim();
       if (!/^\d{4}$/.test(last4)) throw new Error('Los últimos 4 dígitos deben ser 4 números');
-      const payload = { profile_id: v.profile_id, last4, label: v.label.trim() };
+      const payload = { profile_id: state.profileId, last4, label: v.label.trim() };
       return c ? Finance.updateCardProfile(c.id, payload) : Finance.addCardProfile({ ...payload, active: true });
     },
   });
@@ -1351,7 +1347,6 @@ function accionMenu(m) {
     });
   }
 
-  if (m === 'pin') return pinSheet();
 
   if (m === 'pdf') {
     return sheet({
@@ -1386,43 +1381,6 @@ function accionMenu(m) {
       location.reload();
     });
   }
-}
-
-function pinSheet() {
-  sheet({
-    title: 'Cambiar PIN de seguridad',
-    body: html`
-      <div class="finForm">
-        <div class="finField"><label>PIN actual</label>
-          <input type="password" inputmode="numeric" maxlength="4" data-f="viejo" placeholder="••••"></div>
-        <div class="finField"><label>PIN nuevo</label>
-          <input type="password" inputmode="numeric" maxlength="4" data-f="nuevo" placeholder="••••"></div>
-        <div class="finField"><label>Repite el PIN nuevo</label>
-          <input type="password" inputmode="numeric" maxlength="4" data-f="repite" placeholder="••••"></div>
-        <p class="sheetText" style="font-size:12.5px;color:var(--fn-mute)">
-        El PIN nunca se guarda tal cual: se convierte en un hash antes de salir de tu dispositivo.</p>
-      </div>`,
-    onOpen: ({ root: r, close }) => {
-      r.__save = async () => {
-        const val = (f) => $(`[data-f="${f}"]`, r).value.trim();
-        const p = profile();
-        if (!/^\d{4}$/.test(val('nuevo'))) return toast('El PIN nuevo debe tener 4 dígitos', 'err');
-        if (val('nuevo') !== val('repite')) return toast('Los dos PIN nuevos no coinciden', 'err');
-        const actual = await hashPin(state.profileId, val('viejo'));
-        if (p?.pin_hash && actual !== p.pin_hash) return toast('El PIN actual no es correcto', 'err');
-        try {
-          const nuevoHash = await cambiarPin(state.profileId, val('nuevo'));
-          if (p) p.pin_hash = nuevoHash;
-          close();
-          toast('PIN actualizado ✓');
-        } catch { toast('No se pudo guardar el PIN', 'err'); }
-      };
-    },
-    actions: [
-      { label: 'Cancelar', onClick: ({ close }) => close() },
-      { label: 'Guardar', variant: 'primary', onClick: ({ root: r }) => r.__save?.() },
-    ],
-  });
 }
 
 /* ============================ hojas ============================ */

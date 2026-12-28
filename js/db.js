@@ -1,5 +1,6 @@
 // AS HUB — capa de datos (Supabase + caché local)
 import { sb } from './supabase.js';
+import { PERSONAL_PROFILE_ID } from './config.js';
 
 export { sb };
 
@@ -95,7 +96,7 @@ export const Agenda = {
 /* ---------- FINANZAS ---------- */
 export const Finance = {
   async profiles() {
-    return unwrap(await sb.from('profiles').select('*').order('sort_order'));
+    return unwrap(await sb.from('profiles').select('*').eq('id', PERSONAL_PROFILE_ID).order('sort_order'));
   },
   async updateProfile(id, patch) {
     return unwrap(await sb.from('profiles').update(patch).eq('id', id).select().single());
@@ -159,7 +160,7 @@ export const Finance = {
 
   /* Mapeo de tarjeta/cuenta (últimos 4 dígitos) -> perfil, para la ingesta automática. */
   async cardProfiles() {
-    return unwrap(await sb.from('finance_card_profiles').select('*').order('created_at'));
+    return unwrap(await sb.from('finance_card_profiles').select('*').eq('profile_id', PERSONAL_PROFILE_ID).order('created_at'));
   },
   async addCardProfile(c) { return unwrap(await sb.from('finance_card_profiles').insert(c).select().single()); },
   async updateCardProfile(id, patch) { return unwrap(await sb.from('finance_card_profiles').update(patch).eq('id', id).select().single()); },

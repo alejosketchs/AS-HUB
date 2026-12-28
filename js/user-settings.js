@@ -3,7 +3,7 @@ import { Finance } from './db.js';
 import { $, $$, sheet, toast, html, raw, esc } from './ui.js';
 import { ACCENTS } from './config.js';
 import {
-  perfilActivo, actualizarPerfilActivo, cambiarPin, hashPin, cerrarSesion, cambiarPerfil,
+  perfilActivo, actualizarPerfilActivo, cerrarSesion,
 } from './session.js';
 
 const THEME_KEY = 'assuite:theme';
@@ -56,40 +56,6 @@ function profileEditor(onChange) {
           };
           try { await saveProfile(patch, onChange); close(); toast('Perfil actualizado ✓'); }
           catch { toast('No se pudo guardar el perfil', 'err'); }
-        },
-      },
-    ],
-  });
-}
-
-function pinEditor(onChange) {
-  sheet({
-    title: 'Cambiar PIN',
-    body: html`
-      <div class="userForm">
-        <label>PIN actual<input class="input" type="password" inputmode="numeric" maxlength="4" data-pin="old" placeholder="••••"></label>
-        <label>PIN nuevo<input class="input" type="password" inputmode="numeric" maxlength="4" data-pin="new" placeholder="••••"></label>
-        <label>Repite el PIN<input class="input" type="password" inputmode="numeric" maxlength="4" data-pin="repeat" placeholder="••••"></label>
-        <p class="sheetText">El PIN se transforma en un hash antes de guardarse; nunca se envía en texto plano.</p>
-      </div>`,
-    actions: [
-      { label: 'Cancelar', onClick: ({ close }) => close() },
-      {
-        label: 'Guardar', variant: 'primary',
-        onClick: async ({ close, root }) => {
-          const oldPin = $('[data-pin="old"]', root).value.trim();
-          const nextPin = $('[data-pin="new"]', root).value.trim();
-          const repeat = $('[data-pin="repeat"]', root).value.trim();
-          const p = perfilActivo();
-          if (!/^\d{4}$/.test(nextPin)) return toast('El PIN nuevo debe tener 4 dígitos', 'err');
-          if (nextPin !== repeat) return toast('Los PIN nuevos no coinciden', 'err');
-          if (p?.pin_hash && await hashPin(p.id, oldPin) !== p.pin_hash) return toast('El PIN actual no es correcto', 'err');
-          try {
-            await cambiarPin(p.id, nextPin);
-            await onChange?.(perfilActivo());
-            close();
-            toast('PIN actualizado ✓');
-          } catch { toast('No se pudo guardar el PIN', 'err'); }
         },
       },
     ],
@@ -153,9 +119,7 @@ export function openUserSettings({ onChange } = {}) {
       <div class="userSummary"><i>${p?.emoji || '👤'}</i><div><b>${p?.name || 'Perfil'}</b><small>${p?.account_label || 'AS Suite'}</small></div></div>
       <div class="userMenu">
         <button type="button" data-setting="profile"><i>✍️</i><span><b>Perfil</b><small>Nombre, emoji y cuenta</small></span></button>
-        <button type="button" data-setting="pin"><i>🔑</i><span><b>Cambiar PIN</b><small>Seguridad del perfil</small></span></button>
         <button type="button" data-setting="appearance"><i>🎨</i><span><b>Apariencia</b><small>Tema y color de interfaz</small></span></button>
-        <button type="button" data-setting="switch"><i>⇄</i><span><b>Cambiar perfil</b><small>Vuelve al selector seguro</small></span></button>
         <button class="is-soft" type="button" data-setting="logout"><i>🚪</i><span><b>Cerrar sesión</b><small>Solo en este dispositivo</small></span></button>
       </div>`,
     onOpen: ({ root, close }) => {
@@ -164,12 +128,7 @@ export function openUserSettings({ onChange } = {}) {
         close();
         setTimeout(async () => {
           if (action === 'profile') profileEditor(onChange);
-          if (action === 'pin') pinEditor(onChange);
           if (action === 'appearance') appearanceEditor(onChange);
-          if (action === 'switch') {
-            cambiarPerfil();
-            location.reload();
-          }
           if (action === 'logout') {
             await cerrarSesion();
             location.reload();
