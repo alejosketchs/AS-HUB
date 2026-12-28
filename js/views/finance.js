@@ -1510,7 +1510,7 @@ function exportarPDF(rango) {
     <header>
       <h1>AS FINANZAS</h1>
       <p><b>${esc(p?.name || '')}</b>${p?.account_label ? ' · ' + esc(p.account_label) : ''}</p>
-      <p>${esc(titulo)} · generado el ${esc(hoy)} · AS Suite v${esc(APP_VERSION)}</p>
+      <p>${esc(titulo)} · generado el ${esc(hoy)} · AS Home v${esc(APP_VERSION)}</p>
     </header>
     <table class="tot">
       <tr><th>Ingresos</th><th>Gastos reales</th><th>Ahorro</th><th>Balance</th></tr>
@@ -1529,7 +1529,7 @@ function exportarPDF(rango) {
       <table class="mov"><thead><tr><th>Persona</th><th>Concepto</th><th>Vence</th><th class="r">Monto</th></tr></thead>
       <tbody>${deudas.map((d) => `<tr><td>${esc(d.person)}</td><td>${esc(d.concept || '')}</td>
         <td>${esc(d.due_date || '—')}</td><td class="r">${esc(money(d.amount))}</td></tr>`).join('')}</tbody></table>` : ''}
-    <footer>Documento generado por AS Suite para uso personal.</footer>`;
+    <footer>Documento generado por AS Home para uso personal.</footer>`;
 
   document.getElementById('printArea')?.remove();
   document.body.appendChild(hoja);

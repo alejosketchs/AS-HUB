@@ -195,7 +195,9 @@ main{padding-bottom:calc(var(--nav-h) + var(--safe-b) + 26px)}
 .appCard.tilt-a,.appCard.tilt-b{transform:none}
 .statGrid{grid-template-columns:1fr 1fr;gap:12px}
 .stat{padding:14px;box-shadow:5px 5px 0 var(--accent)}
-.brandWords{display:none}
+.brandWords{display:grid;line-height:1.05;white-space:nowrap}
+.brandWords b{font-size:12px;letter-spacing:-.2px}
+.brandWords i{font-size:11px}
 }
 .navLinks{display:none;gap:8px}
 .navLinks a{padding:9px 13px;font:900 10px var(--mono);letter-spacing:.7px;text-transform:uppercase;color:var(--text);border:2px solid #ffffff2b;transition:background .14s,color .14s}

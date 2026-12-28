@@ -1,6 +1,6 @@
 {
-  "name": "AS HUB — Suite Personal",
-  "short_name": "AS HUB",
+  "name": "AS HOME — Suite Personal",
+  "short_name": "AS HOME",
   "description": "Tareas y finanzas personales, sincronizadas entre tu celular y tu computador.",
   "id": "/",
   "start_url": "/?source=pwa",

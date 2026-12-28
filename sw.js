@@ -3,7 +3,7 @@
    - el "shell" (HTML, CSS, JS, íconos) se guarda en caché para abrir sin conexión
    - las peticiones a Supabase nunca se cachean (siempre datos frescos)
 */
-const VERSION = 'ashub-v4.0.3';
+const VERSION = 'ashub-v4.0.4';
 const SHELL = [
   '/',
   '/index.html',
@@ -61,7 +61,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   // Datos en vivo: red directa, sin caché.
-  if (url.hostname.endsWith('supabase.co')) return;
+  if (url.hostname.endsWith('supabase.co') || url.pathname.startsWith('/.local-assets/')) return;
 
   // Navegación: red primero, caché como respaldo.
   if (request.mode === 'navigate') {

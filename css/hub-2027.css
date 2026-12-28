@@ -14,55 +14,12 @@
 .visionHeader h1 {font:1000 clamp(26px,4vw,42px)/.95 var(--sans);letter-spacing:-.055em;}
 .visionHeader h1 em {color:var(--lime);font-style:normal;}
 .visionHeader p {font:600 11.5px/1.4 var(--sans);color:var(--muted);max-width:32ch;}
-.visionGrid {
-  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));
-  grid-template-rows:repeat(3,clamp(140px,15.5vw,192px));gap:5px;
-  grid-template-areas:
-    "comic comic comic comic strength strength food food food income income income"
-    "comic comic comic comic strength strength piano piano piano music music music"
-    "reader reader reader people people people flight flight flight shop shop shop";
-  background:#15151a; padding:5px;border:2px solid #15151a;
-  box-shadow:6px 6px 0 #000;
-}
-.visionCard {
-  --tile:#fffdf5;--art-paper:#fffdf5;--art-pop:#a8ff1e;
-  position:relative;overflow:hidden;min-width:0;min-height:0;color:#15151a;background:var(--tile);
-  display:grid;place-items:center;isolation:isolate;
-}
-.visionCard[data-goal="comic"] {grid-area:comic;}
-.visionCard[data-goal="strength"] {grid-area:strength;}
-.visionCard[data-goal="food"] {grid-area:food;}
-.visionCard[data-goal="income"] {grid-area:income;}
-.visionCard[data-goal="piano"] {grid-area:piano;}
-.visionCard[data-goal="music"] {grid-area:music;}
-.visionCard[data-goal="reader"] {grid-area:reader;}
-.visionCard[data-goal="people"] {grid-area:people;}
-.visionCard[data-goal="flight"] {grid-area:flight;}
-.visionCard[data-goal="shop"] {grid-area:shop;}
-.visionCard--cream{--tile:#f7f0dc;--art-paper:#fffdf5;--art-pop:#f3bce2;}
-.visionCard--lime{--tile:#c7f56c;--art-paper:#fcfff1;--art-pop:#9bd7fd;}
-.visionCard--mint{--tile:#b4efcf;--art-paper:#fffdf5;--art-pop:#70b87d;}
-.visionCard--gold{--tile:#fbe092;--art-paper:#fff7d9;--art-pop:#b0dca2;}
-.visionCard--lilac{--tile:#d4c3ff;--art-paper:#fffdf5;--art-pop:#ffd6a4;}
-.visionCard--peach{--tile:#ffbc97;--art-paper:#fffdf5;--art-pop:#ff83bb;}
-.visionCard--blue{--tile:#a7d8fa;--art-paper:#fffdf5;--art-pop:#e6f4a4;}
-.visionCard--pink{--tile:#ffc4df;--art-paper:#fffdf5;--art-pop:#b7ddff;}
-.visionArt {position:absolute;inset:0;display:grid;place-items:center;background-image:radial-gradient(#12121920 .75px,transparent .9px);background-size:8px 8px;}
-.visionArt svg {width:50%;height:auto;max-height:67%;overflow:visible;filter:drop-shadow(3px 3px 0 #1a18201f);}
-.visionPhotoImg {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none;opacity:0;transition:opacity .18s;filter:saturate(.94);}
-.visionPhotoImg.is-ready {opacity:1;}
-.visionCaption {
-  position:absolute;z-index:1;left:0;right:0;bottom:0;padding:24px 10px 8px;
-  color:white;background:linear-gradient(transparent,rgba(0,0,0,.7) 42%,rgba(0,0,0,.84));
-  font:750 clamp(11px,1.15vw,13.5px)/1.18 var(--sans);letter-spacing:.005em;overflow-wrap:anywhere;
-  text-shadow:0 1px 3px #000;
-}
-.visionSource {
-  position:absolute;z-index:2;right:6px;top:6px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;
-  color:white;background:#111b;font:900 13px/1 var(--mono);opacity:0;transition:opacity .12s;
-}
-.visionCard:hover .visionSource,.visionSource:focus-visible {opacity:1;}
-.visionSource:focus-visible {outline:2px solid var(--lime);outline-offset:2px;}
+.visionBoard {margin:0;position:relative;padding:0;background:#fff;overflow:hidden;border:2px solid #15151a;box-shadow:6px 6px 0 #000;}
+.visionBoardOpen {display:block;text-decoration:none;line-height:0;}
+.visionBoard img {display:block;width:100%;height:auto;object-fit:contain;max-width:100%;background:#fff;}
+.visionBoard img[hidden],.visionBoardOpen[hidden],.visionBoardStatus[hidden] {display:none!important;}
+.visionBoardOpen:focus-visible {outline:3px solid var(--lime);outline-offset:-4px;}
+.visionBoardStatus {display:grid;place-items:center;min-height:180px;background:var(--cream);color:var(--ink);padding:24px;text-align:center;font:700 14px var(--sans);}
 .visionActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px;}
 .visionAction {
   display:flex;align-items:center;gap:12px;text-align:left;color:var(--ink);background:var(--yellow);padding:14px 16px;
@@ -78,15 +35,6 @@
 .visionAction b {font:1000 20px/.95 var(--sans);letter-spacing:-.04em;text-transform:uppercase;margin-top:5px;}
 .visionArrow {margin-left:auto;font:1000 23px var(--mono);flex:none;}
 .visionFoot {margin-top:24px;}
-@media(max-width:760px){
-  .visionGrid {
-    grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:210px repeat(4,clamp(132px,31vw,205px)) 210px;
-    grid-template-areas:"comic comic" "strength food" "income piano" "music reader" "people flight" "shop shop";
-  }
-  .visionCaption {padding:18px 8px 6px;font-size:12px;}
-}
-
-@media(hover:none){.visionSource {opacity:.88;width:29px;height:29px;}}
 @media(max-width:540px){
   .visionDaily {padding:11px;gap:8px;box-shadow:4px 4px 0 var(--pink);}
   .visionDailyHead {font-size:8px;letter-spacing:.035em;}
@@ -94,7 +42,7 @@
   .visionDaily small {font-size:8.5px;}
   .visionHeader {margin:18px 0 10px;gap:6px;}
   .visionHeader p {max-width:none;font-size:11px;}
-  .visionGrid {gap:3px;padding:3px;grid-template-rows:190px repeat(4,clamp(126px,36vw,190px)) 198px;}
+  .visionBoard {box-shadow:4px 4px 0 #000;}
   .visionActions {grid-template-columns:1fr;gap:9px;margin-top:16px;}
   .visionAction {padding:11px 12px;}
 }

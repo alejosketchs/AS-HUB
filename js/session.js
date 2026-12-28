@@ -1,4 +1,4 @@
-// AS SUITE - one personal profile, authenticated and remembered by Supabase.
+// AS HOME - one personal profile, authenticated and remembered by Supabase.
 import { Finance } from './db.js';
 import {
   getAuthSession, signInWithPin, signOut,
@@ -45,7 +45,7 @@ export async function cerrarSesion({ todos = false } = {}) {
 
 function pintarLogin(box, msg = '') {
   box.innerHTML = html`
-    <p class="gateStep">AS SUITE</p>
+    <p class="gateStep">AS HOME</p>
     <h2 class="gateTitle">Hola, Alejo</h2>
     <p class="gateHint" id="gateMsg">${msg || 'Ingresa tu PIN de 4 dígitos.'}</p>
     <form id="gatePinLogin" class="gateForm" novalidate>

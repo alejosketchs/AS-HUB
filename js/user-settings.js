@@ -116,7 +116,7 @@ export function openUserSettings({ onChange, onInstall, isInstalled = false } = 
   sheet({
     title: 'Usuario y ajustes',
     body: html`
-      <div class="userSummary"><i>${p?.emoji || '👤'}</i><div><b>${p?.name || 'Perfil'}</b><small>${p?.account_label || 'AS Suite'}</small></div></div>
+      <div class="userSummary"><i>${p?.emoji || '👤'}</i><div><b>${p?.name || 'Perfil'}</b><small>${(p?.account_label && !/^AS (HUB|SUITE)$/i.test(p.account_label) ? p.account_label : 'AS Home')}</small></div></div>
       <div class="userMenu">
         <button type="button" data-setting="profile"><i>✍️</i><span><b>Perfil</b><small>Nombre, emoji y cuenta</small></span></button>
         <button type="button" data-setting="appearance"><i>🎨</i><span><b>Apariencia</b><small>Tema y color de interfaz</small></span></button>

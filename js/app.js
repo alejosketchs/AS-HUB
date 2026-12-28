@@ -1,4 +1,4 @@
-// AS HUB — arranque, router y estado de sincronización
+// AS HOME — arranque, router y estado de sincronización
 import { $, $$ } from './ui.js';
 import { requireSession, perfilActivo } from './session.js';
 import { APP_VERSION } from './config.js';
@@ -86,24 +86,24 @@ window.addEventListener('beforeinstallprompt', (event) => {
 });
 window.addEventListener('appinstalled', () => {
   installPrompt = null;
-  toast('AS Suite instalada');
+  toast('AS Home instalada');
 });
 
 function installHelp() {
   const mobileApple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const message = mobileApple
-    ? 'Abre AS Suite en Safari. Toca Compartir y luego Añadir a pantalla de inicio.'
-    : 'Abre AS Suite en Chrome o Edge. Busca Instalar aplicación o Añadir a pantalla de inicio en el menú del navegador.';
+    ? 'Abre AS Home en Safari. Toca Compartir y luego Añadir a pantalla de inicio.'
+    : 'Abre AS Home en Chrome o Edge. Busca Instalar aplicación o Añadir a pantalla de inicio en el menú del navegador.';
   sheet({
-    title: 'Instalar AS Suite',
-    body: html`<p class="sheetText">${message}</p><p class="sheetText">Si ya está instalada, busca AS HUB en tu menú de aplicaciones.</p>`,
+    title: 'Instalar AS Home',
+    body: html`<p class="sheetText">${message}</p><p class="sheetText">Si ya está instalada, busca AS HOME en tu menú de aplicaciones.</p>`,
     actions: [{label:'Entendido',variant:'primary',onClick:({close})=>close()}],
   });
 }
 
 async function installApp() {
-  if (isInstalled()) { toast('AS Suite ya está instalada en este dispositivo'); return; }
+  if (isInstalled()) { toast('AS Home ya está instalada en este dispositivo'); return; }
   if (!installPrompt) { setTimeout(installHelp, 190); return; }
   const event = installPrompt;
   installPrompt = null;
@@ -148,7 +148,7 @@ boot().catch((err) => {
     <section style="min-height:100dvh;display:grid;place-items:center;padding:28px;text-align:center">
       <div style="max-width:360px;display:grid;gap:14px;justify-items:center">
         <div style="font-size:44px">📡</div>
-        <h1 style="font:1000 22px 'Geist Mono',monospace">AS HUB no pudo iniciar</h1>
+        <h1 style="font:1000 22px 'Geist Mono',monospace">AS HOME no pudo iniciar</h1>
         <p style="font-size:14px;font-weight:650;color:#9aa2b5;line-height:1.6">
           Casi siempre es la conexión. Revisa que tengas internet y vuelve a abrir.
         </p>
