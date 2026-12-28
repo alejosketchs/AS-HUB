@@ -3,12 +3,13 @@
    - el "shell" (HTML, CSS, JS, íconos) se guarda en caché para abrir sin conexión
    - las peticiones a Supabase nunca se cachean (siempre datos frescos)
 */
-const VERSION = 'ashub-v3.9.2';
+const VERSION = 'ashub-v4.0.0';
 const SHELL = [
   '/',
   '/index.html',
   '/css/app.css',
   '/css/taskgrid.css',
+  '/css/hub-2027.css',
   '/css/finance.css',
   '/js/app.js',
   '/js/config.js',
@@ -23,6 +24,8 @@ const SHELL = [
   '/js/tx-dupes.js',
   '/js/finance-totals.js',
   '/js/views/hub.js',
+  '/js/daily-motivation.js',
+  '/js/tasks-focus.js',
   '/js/views/tasks.js',
   '/js/views/finance.js',
   '/manifest.webmanifest',
@@ -70,6 +73,17 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => caches.match('/index.html').then((r) => r || caches.match('/')))
     );
+    return;
+  }
+
+  if (url.origin === self.location.origin && /^\/(js|css)\//.test(url.pathname)) {
+    event.respondWith(fetch(request).then(res => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(VERSION).then(c => c.put(request, copy));
+      }
+      return res;
+    }).catch(() => caches.match(request)));
     return;
   }
 

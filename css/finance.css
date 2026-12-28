@@ -441,3 +441,29 @@ html[data-theme="dark"] .finCmpRow{border-color:#ffffff24}
 .sheet [hidden],.fin [hidden]{display:none!important}
 .finCheck--pick.is-done{opacity:1}
 .finCheck--pick.is-done .finCheckText b{text-decoration:none}
+
+/* Bandeja bancaria: tarjetas de lectura y acciones de texto, no botones de icono. */
+.finInboxSheet{max-width:720px}
+.finInboxSheet .sheetBody{gap:16px;padding:20px}
+.finInboxList{display:grid;gap:14px;min-width:0}
+.finInboxItem{display:grid;gap:16px;min-width:0;padding:18px;border:2px solid #10101026;border-left:4px solid var(--fn-lime-deep);background:var(--fn-panel);color:var(--fn-ink)}
+.finInboxItem.is-incomplete{border-left-color:var(--fn-pink);background:var(--fn-pink-soft)}
+.finInboxText{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.finInboxText h3{margin:0;font:800 16px/1.35 var(--mono)}
+.finInboxDate{font:750 11.5px/1.4 var(--mono);color:var(--fn-mute)}
+.finInboxDetail{font:650 14px/1.6 var(--sans);color:var(--fn-ink)}
+.finInboxMissing{font:800 13px/1.5 var(--sans);color:#a8183c}
+.finInboxActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:12px;min-width:0;padding-right:3px;padding-bottom:3px}
+.finInboxActions .finBtn{width:100%;height:auto;min-width:0;min-height:44px;padding:10px 14px;justify-content:center;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+@media(min-width:641px){
+  .finInboxActions{grid-template-columns:repeat(2,minmax(120px,145px));justify-content:end}
+}
+@media(max-width:640px){
+  .finInboxSheet .sheetBody{padding:15px;gap:14px}
+  .finInboxItem{padding:14px;gap:14px}
+}
+html[data-theme="dark"] body[data-skin="finanzas"] .finInboxSheet{--fn-panel:#1a1e28;--fn-ink:#f4efe6;--fn-mute:#b1b8c5;--fn-pink-soft:#392333;--fn-lime-soft:#26331f}
+html[data-theme="dark"] .finInboxItem{border-color:#ffffff32;border-left-color:var(--fn-lime-deep)}
+html[data-theme="dark"] .finInboxItem.is-incomplete{border-left-color:var(--fn-pink)}
+html[data-theme="dark"] .finInboxMissing{color:#ffadc2}
+html[data-theme="dark"] .finInboxActions .finBtn:not(.finBtn--plain){color:#101010}

@@ -102,7 +102,7 @@ async function boot() {
   paintSync();
   paintWho();
 
-  window.addEventListener('online', () => { paintSync(); navigate(); });
+  window.addEventListener('online', () => { paintSync(); if (!current?.isFocusRunning?.()) navigate(); });
   window.addEventListener('offline', paintSync);
   window.addEventListener('hashchange', navigate);
 
@@ -114,7 +114,7 @@ async function boot() {
   let hidAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hidAt = Date.now();
-    else if (Date.now() - hidAt > 60000) navigate();
+    else if (Date.now() - hidAt > 60000 && !current?.isFocusRunning?.()) navigate();
   });
 
   await navigate();

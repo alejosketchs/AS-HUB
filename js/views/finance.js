@@ -856,15 +856,20 @@ function inboxItemHTML(item) {
     : (p ? `${p.type === 'income' ? '+' : '−'} ${money(p.amount)} · ${p.description}${p.last4 ? ' · ••••' + p.last4 : ''}`
       : 'No se reconoció el formato del correo');
   const cat = p?.category_name ? ` · ${p.category_name}${p.subcategory_name ? ' › ' + p.subcategory_name : ''}` : '';
+  const dateLabel = timeOf(item.received_at) ? dateAt(dayOf(item.received_at)).toLocaleDateString('es-CO') : '';
   return html`
-    <div class="finLine ${codes.length ? 'is-incomplete' : ''}" data-inbox="${item.id}" style="flex-wrap:wrap">
-      <span><b>${item.subject || 'Correo de Bancolombia'}</b><small>${timeOf(item.received_at) ? dateAt(dayOf(item.received_at)).toLocaleDateString('es-CO') + ' · ' : ''}${guess}${cat}</small>
-        ${missing.length ? H`<small class="finMissing">Falta: ${missing.join(', ')}</small>` : ''}</span>
-      <span class="finIcons" style="flex:none">
+    <article class="finInboxItem ${codes.length ? 'is-incomplete' : ''}" data-inbox="${item.id}">
+      <div class="finInboxText">
+        <h3>${item.subject || 'Correo de Bancolombia'}</h3>
+        ${dateLabel ? H`<div class="finInboxDate">${dateLabel}</div>` : ''}
+        <p class="finInboxDetail">${guess}${cat}</p>
+        ${missing.length ? H`<p class="finInboxMissing">Falta: ${missing.join(', ')}</p>` : ''}
+      </div>
+      <div class="finInboxActions">
         <button class="finBtn finBtn--sm" type="button" data-act="inbox-complete">Completar</button>
         <button class="finBtn finBtn--sm finBtn--plain" type="button" data-act="inbox-ignore">Ignorar</button>
-      </span>
-    </div>`;
+      </div>
+    </article>`;
 }
 
 function inboxSheet() {
@@ -874,9 +879,10 @@ function inboxSheet() {
     body: html`
       <p class="sheetText">Correos del banco que no se pudieron asignar solos: formato no reconocido o tarjeta/cuenta sin mapear.</p>
       ${ready.length ? H`<button class="finBtn finBtn--sm" type="button" data-act="inbox-approve-all">✓ Aprobar todas (${ready.length})</button>` : ''}
-      <div class="finLines">${state.inboxPending.length ? raw(state.inboxPending.map(inboxItemHTML).join(''))
+      <div class="finInboxList">${state.inboxPending.length ? raw(state.inboxPending.map(inboxItemHTML).join(''))
     : H`<div class="finEmpty">Sin pendientes 🎉</div>`}</div>`,
     onOpen: ({ root: r, close }) => {
+      r.querySelector('.sheet')?.classList.add('finInboxSheet');
       r.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-act]');
         if (!btn) return;
