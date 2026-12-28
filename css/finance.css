@@ -331,7 +331,10 @@ button.finStat:active{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--fn
 .finMiniBox small{display:block;margin-top:3px;font:650 10.5px var(--sans);color:var(--fn-mute)}
 .finChip{display:inline-block;margin-top:5px;padding:3px 7px;font:800 9.5px var(--mono);letter-spacing:.5px;font-style:normal;border:2px solid var(--fn-ink);background:var(--fn-peach)}
 .finChip--ok{background:var(--fn-lime-soft)}
-.finChip--auto{background:var(--fn-blue);color:#fff;margin-left:4px}
+.finChip--auto{margin:4px 0 0 4px;padding:1px 4px;border:1px solid #10101026;border-radius:3px;background:transparent;color:var(--fn-mute);font:650 8.5px/1.15 var(--sans);letter-spacing:0;vertical-align:middle}
+.finChip--auto:first-of-type{margin-left:0}
+html[data-theme="dark"] .finChip--auto{border-color:#ffffff32}
+.finRowIcon--d1{background:#ce2937;color:#fff;font:900 13px/1 var(--sans);letter-spacing:-.04em}
 .finChip--ignored{background:var(--fn-panel);margin-left:4px}
 .finRow.is-ignored .finRowIcon,.finRow.is-ignored .finRowText b,.finRow.is-ignored .finRowText small,.finRow.is-ignored .finRowAmt{opacity:.45}
 .finRow.is-ignored .finRowAmt{text-decoration:line-through}

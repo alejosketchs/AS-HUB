@@ -163,7 +163,7 @@ function notesView() {
         <input id="tgsNoteTitle" class="tgs-note-title" type="text" maxlength="180" placeholder="Título de la nota" value="${draft.title}" required>
         <textarea id="tgsNoteBody" placeholder="Escribe aquí…" aria-label="Texto de la nota">${draft.body}</textarea>
         <footer><span class="tgs-note-state" id="tgsNoteStatus">${draft.dirty ? 'Cambios sin guardar' : current ? 'Guardada' : 'Borrador nuevo'}</span>
-        ${raw(current ? '<button class="tgs-text-btn" type="button" data-act="archive-note">Archivar</button>' : '')}<button type="submit" class="tgs-action">Guardar nota</button></footer>
+        ${raw(current ? '<button class="tgs-text-btn" type="button" data-act="archive-note">Archivar</button><button class="tgs-text-btn tgs-note-delete" type="button" data-act="delete-note">Eliminar</button>' : '')}<button type="submit" class="tgs-action">Guardar nota</button></footer>
       </form>
     </div>`;
 }
@@ -480,6 +480,26 @@ function handleClick(e) {
   if(act==='show-done'){state.showDone=!state.showDone;paint();return;}
   if(act==='new-note'){state.noteId=null;paint();$('#tgsNoteTitle',frame)?.focus();return;}
   if(act==='open-note'){state.noteId=button.dataset.id;paint();return;}
+  if(act==='delete-note'){
+    const note=noteById(state.noteId);if(!note)return;
+    return sheet({
+      title:'Eliminar nota definitivamente',
+      body:html`<p class="sheetText">¿Eliminar «${noteTitle(note)}»? Se borrarán el título, el contenido y cualquier borrador de esta nota. No se podrá recuperar.</p>`,
+      actions:[
+        {label:'Cancelar',onClick:({close})=>close()},
+        {label:'Eliminar definitivamente',variant:'danger',onClick:async({close})=>{
+          close();
+          try{
+            await Notes.remove(note.id);
+            state.notes=state.notes.filter(n=>n.id!==note.id);
+            drafts.delete(note.id);saveDrafts();
+            if(state.noteId===note.id)state.noteId=null;
+            remember();paint();toast('Nota eliminada');
+          }catch{toast('No se pudo eliminar la nota','err');}
+        }}
+      ]
+    });
+  }
   if(act==='archive-note'){
     const note=noteById(state.noteId);if(!note)return;
     return archivePrompt('nota',async()=>{

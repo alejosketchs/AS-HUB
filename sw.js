@@ -3,7 +3,7 @@
    - el "shell" (HTML, CSS, JS, íconos) se guarda en caché para abrir sin conexión
    - las peticiones a Supabase nunca se cachean (siempre datos frescos)
 */
-const VERSION = 'ashub-v4.0.0';
+const VERSION = 'ashub-v4.0.1';
 const SHELL = [
   '/',
   '/index.html',

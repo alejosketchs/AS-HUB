@@ -402,3 +402,5 @@ html[data-theme="dark"] .tgQuadEmpty{color:#aeb5c1;border-color:#ffffff35}
  .tgs-note-editor textarea{min-height:300px}
  .tgs-focus-clock{font-size:clamp(62px,18vw,105px)}
 }
+.tgs-note-editor .tgs-note-delete{color:#b22946}
+html[data-theme="dark"] .tgs-note-editor .tgs-note-delete{color:#ff8ba7}

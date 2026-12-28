@@ -1,27 +1,44 @@
-/* 2027 — tablero visual: ilustraciones vectoriales originales y tipografía AS Suite. */
+/* 2027 — collage fotográfico de referencias visuales, con ilustraciones locales de respaldo. */
 .visionHome { --vision-line:#15151a; padding-bottom:18px; }
 .visionDaily {
-  display:grid;gap:12px;padding:19px 24px 22px;background:var(--cream);color:var(--ink);
-  border:3px solid var(--vision-line);box-shadow:5px 5px 0 var(--pink);position:relative;
+  display:grid;gap:10px;padding:15px 20px 17px;background:var(--cream);color:var(--ink);
+  border:3px solid var(--vision-line);box-shadow:5px 5px 0 var(--pink);
 }
 .visionDailyHead {display:flex;justify-content:space-between;gap:8px;align-items:center;font:850 10px var(--mono);letter-spacing:.06em;}
 .visionDailyHead>span:last-child {color:#68685e;text-align:right;}
-.visionDailyBadge {display:inline-flex;background:var(--lime);padding:6px 8px;border:2px solid var(--vision-line);}
-.visionDaily blockquote {font:900 clamp(21px,3.1vw,33px)/1.14 Georgia,serif;letter-spacing:-.028em;max-width:53ch;}
-.visionDaily small {font:700 10px/1.4 var(--mono);color:#55554b;}
-.visionHeader {display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:16px;margin:30px 0 15px;}
-.visionKicker {display:block;color:var(--lime);font:850 11px var(--mono);letter-spacing:.18em;margin-bottom:7px;}
-.visionHeader h1 {font:1000 clamp(36px,6.8vw,70px)/.91 var(--sans);letter-spacing:-.08em;}
+.visionDailyBadge {display:inline-flex;background:var(--lime);padding:5px 7px;border:2px solid var(--vision-line);}
+.visionDaily blockquote {font:850 clamp(18px,2.3vw,26px)/1.18 Georgia,serif;letter-spacing:-.025em;}
+.visionDaily small {font:700 9px/1.4 var(--mono);color:#55554b;}
+.visionHeader {display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:22px 0 12px;}
+.visionKicker {display:block;color:var(--lime);font:850 9px var(--mono);letter-spacing:.13em;margin-bottom:5px;}
+.visionHeader h1 {font:1000 clamp(26px,4vw,42px)/.95 var(--sans);letter-spacing:-.055em;}
 .visionHeader h1 em {color:var(--lime);font-style:normal;}
-.visionHeader p {font:650 13px/1.5 var(--sans);color:var(--muted);max-width:27ch;}
-.visionGrid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;grid-auto-flow:row dense;}
+.visionHeader p {font:600 11.5px/1.4 var(--sans);color:var(--muted);max-width:32ch;}
+.visionGrid {
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));
+  grid-template-rows:repeat(3,clamp(140px,15.5vw,192px));gap:5px;
+  grid-template-areas:
+    "comic comic comic comic strength strength food food food income income income"
+    "comic comic comic comic strength strength piano piano piano music music music"
+    "reader reader reader people people people flight flight flight shop shop shop";
+  background:#15151a; padding:5px;border:2px solid #15151a;
+  box-shadow:6px 6px 0 #000;
+}
 .visionCard {
   --tile:#fffdf5;--art-paper:#fffdf5;--art-pop:#a8ff1e;
-  color:#15151a;background:var(--tile);border:3px solid var(--vision-line);box-shadow:4px 4px 0 #000;
-  padding:13px;min-width:0;min-height:190px;display:flex;flex-direction:column;justify-content:space-between;gap:9px;
-  background-image:radial-gradient(#12121920 .75px,transparent .9px);background-size:8px 8px;
+  position:relative;overflow:hidden;min-width:0;min-height:0;color:#15151a;background:var(--tile);
+  display:grid;place-items:center;isolation:isolate;
 }
-.visionCard--wide {grid-column:span 2;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:12px;}
+.visionCard[data-goal="comic"] {grid-area:comic;}
+.visionCard[data-goal="strength"] {grid-area:strength;}
+.visionCard[data-goal="food"] {grid-area:food;}
+.visionCard[data-goal="income"] {grid-area:income;}
+.visionCard[data-goal="piano"] {grid-area:piano;}
+.visionCard[data-goal="music"] {grid-area:music;}
+.visionCard[data-goal="reader"] {grid-area:reader;}
+.visionCard[data-goal="people"] {grid-area:people;}
+.visionCard[data-goal="flight"] {grid-area:flight;}
+.visionCard[data-goal="shop"] {grid-area:shop;}
 .visionCard--cream{--tile:#f7f0dc;--art-paper:#fffdf5;--art-pop:#f3bce2;}
 .visionCard--lime{--tile:#c7f56c;--art-paper:#fcfff1;--art-pop:#9bd7fd;}
 .visionCard--mint{--tile:#b4efcf;--art-paper:#fffdf5;--art-pop:#70b87d;}
@@ -30,16 +47,23 @@
 .visionCard--peach{--tile:#ffbc97;--art-paper:#fffdf5;--art-pop:#ff83bb;}
 .visionCard--blue{--tile:#a7d8fa;--art-paper:#fffdf5;--art-pop:#e6f4a4;}
 .visionCard--pink{--tile:#ffc4df;--art-paper:#fffdf5;--art-pop:#b7ddff;}
-.visionArt {height:80px;display:grid;align-items:center;justify-content:center;border-bottom:1px solid #14141933;min-width:0;}
-.visionArt svg {width:110px;height:85px;overflow:visible;filter:drop-shadow(3px 3px 0 #1a18201f);}
-.visionCard--wide .visionArt {height:100%;min-height:124px;border-bottom:0;border-right:2px solid #14141933;padding-right:9px;}
-.visionCard--wide .visionArt svg {width:min(100%,190px);height:auto;}
-.visionLabel {display:block;font:800 9px/1.2 var(--mono);letter-spacing:.065em;margin-bottom:6px;overflow-wrap:anywhere;}
-.visionText h2 {font:1000 clamp(17px,2vw,26px)/.98 var(--sans);letter-spacing:-.045em;text-transform:uppercase;overflow-wrap:break-word;}
-.visionCard--wide h2 {font-size:clamp(21px,3vw,32px);}
-.visionText p {font:650 12px/1.37 var(--sans);margin-top:7px;max-width:36ch;}
-.visionCard[data-goal="income"] h2 {font-size:clamp(20px,2.5vw,32px);font-variant-numeric:tabular-nums;letter-spacing:-.05em;}
-.visionActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px;}
+.visionArt {position:absolute;inset:0;display:grid;place-items:center;background-image:radial-gradient(#12121920 .75px,transparent .9px);background-size:8px 8px;}
+.visionArt svg {width:50%;height:auto;max-height:67%;overflow:visible;filter:drop-shadow(3px 3px 0 #1a18201f);}
+.visionPhotoImg {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none;opacity:0;transition:opacity .18s;filter:saturate(.94);}
+.visionPhotoImg.is-ready {opacity:1;}
+.visionCaption {
+  position:absolute;z-index:1;left:0;right:0;bottom:0;padding:24px 10px 8px;
+  color:white;background:linear-gradient(transparent,rgba(0,0,0,.7) 42%,rgba(0,0,0,.84));
+  font:750 clamp(11px,1.15vw,13.5px)/1.18 var(--sans);letter-spacing:.005em;overflow-wrap:anywhere;
+  text-shadow:0 1px 3px #000;
+}
+.visionSource {
+  position:absolute;z-index:2;right:6px;top:6px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  color:white;background:#111b;font:900 13px/1 var(--mono);opacity:0;transition:opacity .12s;
+}
+.visionCard:hover .visionSource,.visionSource:focus-visible {opacity:1;}
+.visionSource:focus-visible {outline:2px solid var(--lime);outline-offset:2px;}
+.visionActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px;}
 .visionAction {
   display:flex;align-items:center;gap:12px;text-align:left;color:var(--ink);background:var(--yellow);padding:14px 16px;
   border:3px solid var(--vision-line);box-shadow:5px 5px 0 #000;transition:transform .15s,box-shadow .15s;
@@ -48,37 +72,29 @@
 .visionAction:hover {transform:translate(-2px,-2px);box-shadow:7px 7px 0 #000;}
 .visionAction:active {transform:translate(3px,3px);box-shadow:2px 2px 0 #000;}
 .visionAction:focus-visible {outline:3px solid var(--pink);outline-offset:3px;}
-.visionActionIcon {width:42px;height:42px;flex:none;display:grid;place-items:center;font:1000 26px var(--mono);background:var(--cream);border:2px solid #111;}
+.visionActionIcon {width:38px;height:38px;flex:none;display:grid;place-items:center;font:1000 24px var(--mono);background:var(--cream);border:2px solid #111;}
 .visionAction small,.visionAction b {display:block;overflow-wrap:break-word;}
 .visionAction small {font:850 9px/1.2 var(--mono);letter-spacing:.04em;}
-.visionAction b {font:1000 23px/.95 var(--sans);letter-spacing:-.05em;text-transform:uppercase;margin-top:5px;}
-.visionArrow {margin-left:auto;font:1000 26px var(--mono);flex:none;}
-.visionFoot {margin-top:27px;}
-@media(max-width:860px){
-  .visionGrid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
-  .visionCard {min-height:164px}
-  .visionCard--wide {min-height:160px}
-  .visionCard--wide h2 {font-size:clamp(22px,4.8vw,32px)}
-  .visionText h2 {font-size:clamp(18px,3.8vw,25px)}
-  .visionCard[data-goal="income"] h2 {font-size:clamp(20px,4.6vw,30px)}
+.visionAction b {font:1000 20px/.95 var(--sans);letter-spacing:-.04em;text-transform:uppercase;margin-top:5px;}
+.visionArrow {margin-left:auto;font:1000 23px var(--mono);flex:none;}
+.visionFoot {margin-top:24px;}
+@media(max-width:760px){
+  .visionGrid {
+    grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:210px repeat(4,clamp(132px,31vw,205px)) 210px;
+    grid-template-areas:"comic comic" "strength food" "income piano" "music reader" "people flight" "shop shop";
+  }
+  .visionCaption {padding:18px 8px 6px;font-size:12px;}
 }
+
+@media(hover:none){.visionSource {opacity:.88;width:29px;height:29px;}}
 @media(max-width:540px){
-  .visionDaily {padding:13px;gap:10px;box-shadow:4px 4px 0 var(--pink);}
+  .visionDaily {padding:11px;gap:8px;box-shadow:4px 4px 0 var(--pink);}
   .visionDailyHead {font-size:8px;letter-spacing:.035em;}
   .visionDailyBadge {padding:4px 5px;}
-  .visionDaily small {font-size:9px;}
-  .visionHeader {margin-top:25px;gap:7px;}
-  .visionHeader p {max-width:none;font-size:12px;}
-  .visionGrid {gap:8px;}
-  .visionCard {padding:10px;gap:6px;min-height:162px;box-shadow:3px 3px 0 #000;}
-  .visionArt {height:67px;}
-  .visionArt svg {width:95px;height:67px;}
-  .visionCard--wide {min-height:154px;grid-template-columns:minmax(0,.9fr) minmax(0,1fr);gap:10px;}
-  .visionCard--wide .visionArt {min-height:110px;}
-  .visionText p {font-size:11px;margin-top:5px;}
-  .visionLabel {font-size:8px;margin-bottom:5px;}
-  .visionActions {grid-template-columns:1fr;gap:9px;margin-top:18px;}
+  .visionDaily small {font-size:8.5px;}
+  .visionHeader {margin:18px 0 10px;gap:6px;}
+  .visionHeader p {max-width:none;font-size:11px;}
+  .visionGrid {gap:3px;padding:3px;grid-template-rows:190px repeat(4,clamp(126px,36vw,190px)) 198px;}
+  .visionActions {grid-template-columns:1fr;gap:9px;margin-top:16px;}
   .visionAction {padding:11px 12px;}
-  .visionAction b {font-size:21px;}
 }
-@media(max-width:320px){.visionCard {padding:8px;} .visionText h2{font-size:15px;} .visionLabel{font-size:7px;}}

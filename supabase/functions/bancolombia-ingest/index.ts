@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { pickManualTwin, planNewAlert, planReplay } from './decide.js';
+import { merchantLookupKeys, selectMerchantRule } from './merchant-rules.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -16,8 +17,7 @@ const bogotaDateISO = (d: Date) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(d);
 
-// Clave para emparejar reglas de comercio: mayusculas, espacios colapsados.
-const normMerchant = (s: string) => s.trim().toUpperCase().replace(/\s+/g, ' ');
+
 
 async function profileForLast4(db: ReturnType<typeof createClient>, last4: string | null) {
   if (!last4) return null;
@@ -150,9 +150,11 @@ Deno.serve(async (req: Request) => {
   let subId: string | null = null;
   let note: string | null = null;
   if (parsed.description) {
-    const { data: rule } = await db.from('finance_merchant_rules')
-      .select('category_id, subcategory_id, note').eq('profile_id', profileId)
-      .eq('merchant_key', normMerchant(parsed.description)).maybeSingle();
+    const keys = merchantLookupKeys(parsed.description, parsed.type);
+    const { data: rules } = await db.from('finance_merchant_rules')
+      .select('merchant_key, category_id, subcategory_id, note').eq('profile_id', profileId)
+      .in('merchant_key', keys);
+    const rule = selectMerchantRule(rules, keys);
     if (rule) { catId = rule.category_id; subId = rule.subcategory_id; note = rule.note; }
   }
   if (!catId) {

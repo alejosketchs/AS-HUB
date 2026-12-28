@@ -87,16 +87,89 @@ const GOALS = [
     "art": "<svg viewBox=\"0 0 100 80\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 34h80v35H10z\" fill=\"var(--art-paper)\"/><path d=\"M7 34l9-17h68l9 17zm0 0v8c0 6 14 6 14 0v-8m0 8c0 6 15 6 15 0v-8m0 8c0 6 15 6 15 0v-8m0 8c0 6 14 6 14 0v-8m0 8c0 6 14 6 14 0v-8m0 8c0 6 14 6 14 0v-8\" fill=\"var(--art-pop)\"/><path d=\"M23 55h9v14h-9zm14-4h9v18h-9zm14 6h8v12h-8zm15-5h11v17H66z\" fill=\"#f0ad83\"/><path d=\"M24 17l-3 17m16-17-1 17m15-17v17m14-17 1 17m13-17 1 17M7 73h86\" stroke-width=\"2\"/></svg>"
   }
 ];
+// Imágenes de referencias públicas de Pinterest (tablero original no accesible).
+// Se enlazan a sus fuentes: no contienen ni envían información de la cuenta.
+const GOAL_PHOTOS = {
+  "comic": {
+    "image": "https://i.pinimg.com/originals/08/d0/77/08d0772d15fa184fd1d6ba3dfa1960cd.jpg",
+    "source": "https://www.pinterest.com/pin/art-desk-in-2024--16677461114481952/",
+    "alt": "Mesa de ilustración con cuadernos y dibujos de personajes",
+    "caption": "Cómics todos los días",
+    "position": "50% 55%"
+  },
+  "strength": {
+    "image": "https://i.pinimg.com/736x/44/35/01/443501a6aa852ca161ae613b42526f4c.jpg",
+    "source": "https://www.pinterest.com/pin/lifts--374080312816549685/",
+    "alt": "Mancuernas y zapatillas en el gimnasio",
+    "caption": "Entrenar a diario",
+    "position": "50% 50%"
+  },
+  "food": {
+    "image": "https://i.pinimg.com/736x/ee/dc/95/eedc954524de206ac1194b9fcfaea29e.jpg",
+    "source": "https://www.pinterest.com/pin/2181499815662525/",
+    "alt": "Platos coloridos de comida saludable con verduras, ensaladas y proteína",
+    "caption": "Comer saludable",
+    "position": "50% 50%"
+  },
+  "income": {
+    "image": "https://i.pinimg.com/originals/00/e0/14/00e01406312fbabd82b2ecaf34226988.jpg",
+    "source": "https://co.pinterest.com/pin/5770305766878326/",
+    "alt": "Billetes de pesos colombianos",
+    "caption": "$5 millones COP al mes",
+    "position": "50% 49%"
+  },
+  "piano": {
+    "image": "https://i.pinimg.com/736x/b8/7c/c4/b87cc4ff7dbd38fd59b71de66b331c71.jpg",
+    "source": "https://www.pinterest.com/pin/343258802868381339/",
+    "alt": "Teclado de piano acústico junto a partituras y un libro",
+    "caption": "Piano todos los días",
+    "position": "50% 33%"
+  },
+  "music": {
+    "image": "https://i.pinimg.com/originals/dc/27/61/dc27616bf2ca473811877606a242b22f.jpg",
+    "source": "https://www.pinterest.com/pin/242561129981254668/",
+    "alt": "Estudio equipado con teclado, monitores y equipo para componer música",
+    "caption": "Componer canciones",
+    "position": "50% 50%"
+  },
+  "reader": {
+    "image": "https://i.pinimg.com/736x/6f/ab/42/6fab42b2dd2ea44e6d70cf19625b337f.jpg",
+    "source": "https://www.pinterest.com/pin/933722935220775289/",
+    "alt": "Libros abiertos y anotados con marcadores de color",
+    "caption": "Leer y estudiar",
+    "position": "50% 44%"
+  },
+  "people": {
+    "image": "https://i.pinimg.com/originals/24/c1/04/24c10462fde13734fb946d5a129b435c.jpg",
+    "source": "https://www.pinterest.com/rg6414/picnic-w-bffs/",
+    "alt": "Amigas compartiendo frutas durante un picnic al aire libre",
+    "caption": "Tiempo con quienes amo",
+    "position": "50% 45%"
+  },
+  "flight": {
+    "image": "https://i.pinimg.com/474x/3f/a2/cf/3fa2cfb61f2b588fa8a2ad8b472a0ece.jpg",
+    "source": "https://www.pinterest.com/ideas/parachute-aesthetic/941063335888/",
+    "alt": "Parapentes de colores sobre una costa montañosa",
+    "caption": "Licencia de parapente",
+    "position": "50% 40%"
+  },
+  "shop": {
+    "image": "https://i.pinimg.com/originals/83/cd/ad/83cdad0cdfb40d8744540ce5521a5954.jpg",
+    "source": "https://www.pinterest.com/pin/artist-alley-display-mollsiewallsie-mollsiewallsie--13088655159719983/",
+    "alt": "Puesto de Artist Alley con ilustraciones, stickers, pines y merchandising",
+    "caption": "Vivir de mi arte · Comic Con",
+    "position": "50% 55%"
+  }
+};
 function goalCard(goal) {
+  const photo = GOAL_PHOTOS[goal.id];
   return html`
-    <article class="visionCard visionCard--${goal.color} ${goal.wide ? 'visionCard--wide' : ''}" data-goal="${goal.id}">
+    <figure class="visionCard visionCard--${goal.color}" data-goal="${goal.id}" aria-label="${goal.title}: ${goal.desc}">
       <div class="visionArt">${raw(goal.art)}</div>
-      <div class="visionText">
-        <span class="visionLabel">${goal.label}</span>
-        <h2>${goal.title}</h2>
-        <p>${goal.desc}</p>
-      </div>
-    </article>`;
+      <img class="visionPhotoImg" src="${photo.image}" alt="${photo.alt}" style="object-position:${photo.position}" decoding="async" loading="lazy" referrerpolicy="no-referrer">
+      <figcaption class="visionCaption">${photo.caption}</figcaption>
+      <a class="visionSource" href="${photo.source}" target="_blank" rel="noopener noreferrer" aria-label="Ver fuente de la imagen: ${photo.caption}" title="Ver referencia en Pinterest">↗</a>
+    </figure>`;
 }
 function dailyMarkup() {
   const quote = dailyQuote(todayISO());
@@ -141,6 +214,12 @@ export async function render(root) {
         </div>
       </footer>
     </section>`;
+  // Si una CDN deja de responder o no hay red, se conserva la ilustración local.
+  root.querySelectorAll?.('.visionPhotoImg').forEach(img => {
+    const show = () => { if (img.naturalWidth > 0) img.classList.add('is-ready'); };
+    if (img.complete) show();
+    else img.addEventListener('load', show, { once: true });
+  });
   buildDate(BUILD_DATE).then((date) => {
     const element = $('#hubBuild', root);
     if (element) element.textContent = date;

@@ -8,6 +8,7 @@ import { TZ, ACCENTS, APP_VERSION } from '../config.js';
 import { perfilActivo, cerrarSesion } from '../session.js';
 import { bindCOPInput, formatCOPInput, parseCOP } from '../cop-input.js';
 import { batchSkipReasons } from '../bancolombia-text.js';
+import { parseBancolombiaAlert } from '../../supabase/functions/bancolombia-ingest/parser.js';
 import { findAutomaticTwins, findDuplicatePairs } from '../tx-dupes.js';
 import {
   withoutIgnored, totals as calcTotals,
@@ -393,6 +394,17 @@ function statsHTML() {
 }
 
 /* ============================ vista: MOVIMIENTOS ============================ */
+function isD1Merchant(label) {
+  return /(?:^|[^a-z0-9])d\s*1(?:[^a-z0-9]|$)/i.test(String(label || ''));
+}
+function hasD1Merchant(t, sub, cat) {
+  if ([t.description, sub?.name, cat?.name].some(isD1Merchant)) return true;
+  if (t.source !== 'automatico' || !t.source_raw_text) return false;
+  try {
+    return isD1Merchant(parseBancolombiaAlert(t.source_raw_text)?.description);
+  } catch { return false; }
+}
+
 function rowHTML(t) {
   const cat = catById(t.category_id);
   const sub = subById(t.subcategory_id);
@@ -403,6 +415,7 @@ function rowHTML(t) {
   if (t.type === 'income') { cls = 'finRow--in'; sign = '+ '; }
   if (t.type === 'saving') { cls = 'finRow--sav'; sign = '→ '; icon = '🐖'; }
   if (t.type === 'withdrawal') { cls = 'finRow--wd'; sign = '← '; icon = '🐖'; }
+  const brandD1 = t.type === 'expense' && hasD1Merchant(t, sub, cat);
   if (t.ignored) cls += ' is-ignored';
   // Sin hora conocida (movimientos históricos importados) no se muestra nada.
   const meta = [
@@ -422,7 +435,7 @@ function rowHTML(t) {
   if (t.ignored) chip += '<em class="finChip finChip--ignored">Ignorado</em>';
   return html`
     <div class="finRow ${cls}" data-tx="${t.id}">
-      <div class="finRowIcon">${icon}</div>
+      <div class="finRowIcon${brandD1 ? ' finRowIcon--d1' : ''}" title="${brandD1 ? 'Tiendas D1' : ''}">${brandD1 ? 'D1' : icon}</div>
       <div class="finRowText"><b>${title}</b><small>${meta}</small>${raw(chip)}</div>
       <div class="finRowAmt">${sign}${money(t.amount)}</div>
       <div class="finIcons">
