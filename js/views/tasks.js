@@ -2,8 +2,9 @@
 import { Tasks, Notes, watch, unwatch, readCache, writeCache } from '../db.js';
 import { $, $$, html, raw, esc, sheet, toast, todayISO, addDays } from '../ui.js';
 import { perfilActivo } from '../session.js';
-import { MAX_DURATION_MIN, taskBlocks, totalMinutes, totalSpent, remainingSeconds,
+import { MAX_DURATION_MIN, MAX_SESSION_MIN, compareTaskDuration, contributionSeconds, taskBlocks, totalMinutes, totalSpent, remainingSeconds,
   spentSeconds, pomodoroPlan, pomodoroAt, formatClock, formatDuration, quadOf } from '../tasks-focus.js';
+import {durationWheel, contributionWheel, mountWheels, setWheel, readWheelDuration} from '../duration-wheel.js';
 
 const QUADS = [
   { no: 1, title: 'Urgentes e importantes', hint: 'Hazlas primero.', color: 'var(--q1-edge)' },
@@ -130,7 +131,7 @@ function listView() {
     </form>
     <div class="tgs-matrix" aria-label="Matriz de Eisenhower">
       ${raw(QUADS.map(q => {
-        const tasks = open.filter(t => quadOf(t) === q.no);
+        const tasks = open.filter(t => quadOf(t) === q.no).sort(compareTaskDuration);
         return html`<section class="tgs-quadrant" style="--edge:${q.color}">
           <header><span class="tgs-qnum">0${q.no}</span><div><h2>${q.title}</h2><p>${q.hint}</p></div><span class="tgs-count">${tasks.length}</span></header>
           <div class="tgs-rows">${raw(tasks.length ? tasks.map(t => taskHTML(t)).join('') : '<p class="tgs-empty">Nada por hacer aquí.</p>')}</div>
@@ -139,7 +140,7 @@ function listView() {
     </div>
     <section class="tgs-completed">
       <button type="button" class="tgs-completed-toggle" data-act="show-done" aria-expanded="${String(state.showDone)}">${state.showDone ? '▾' : '▸'} Tareas completadas <span>${done.length}</span></button>
-      ${raw(state.showDone ? '<div class="tgs-rows">' + (done.map(t => taskHTML(t, true)).join('') || '<p class="tgs-empty">Aún no hay tareas completadas.</p>') + '</div>' : '')}
+      ${raw(state.showDone ? '<div class="tgs-rows">' + (done.slice().sort(compareTaskDuration).map(t => taskHTML(t, true)).join('') || '<p class="tgs-empty">Aún no hay tareas completadas.</p>') + '</div>' : '')}
     </section>`;
 }
 function notesView() {
@@ -241,13 +242,12 @@ function taskEdit(task) {
   const baseDuration = totalMinutes(blocks);
   const blockInputs = block => html`<div class="tgs-block-input" data-block="${block.id}">
     <input class="input" data-block-title value="${block.title}" aria-label="Nombre del bloque" placeholder="Nombre del bloque" maxlength="140">
-    <label><span>Horas</span><input class="input" type="number" data-hours min="0" max="168" value="${Math.floor(block.minutes/60)}" required></label>
-    <label><span>Minutos</span><input class="input" type="number" data-minutes min="0" max="59" value="${block.minutes%60}" required></label>
+    ${raw(durationWheel(block.minutes))}
     <button class="tgs-text-btn" type="button" data-remove-block aria-label="Quitar bloque" ${raw(spentSeconds(block) > 0 ? 'disabled title="Conserva su progreso"' : '')}>×</button>
     ${raw(spentSeconds(block) ? '<small>Avance guardado: ' + esc(formatDuration(Math.floor(spentSeconds(block)/60))) + '</small>' : '')}
   </div>`;
   function readDuration(r) {
-    return Number($('#editHours',r).value) * 60 + Number($('#editMinutes',r).value);
+    return readWheelDuration($('#editHours',r), $('#editMinutes',r));
   }
   function syncBlocks(r) {
     if (!split) return;
@@ -255,7 +255,7 @@ function taskEdit(task) {
     blocks = $$('[data-block]', r).map((el,i) => ({
       id: el.dataset.block,
       title: $('[data-block-title]',el).value.trim() || 'Bloque '+ (i + 1),
-      minutes: Number($('[data-hours]',el).value) * 60 + Number($('[data-minutes]',el).value),
+      minutes: readWheelDuration($('[data-hours]',el), $('[data-minutes]',el)),
       worked_sec: old.get(el.dataset.block)?.worked_sec || 0,
     }));
   }
@@ -264,6 +264,7 @@ function taskEdit(task) {
     $('#tgsSplitToggle',r).hidden = split;
     $('#tgsBlocksEditor',r).hidden = !split;
     if (split) $('#tgsBlocksList',r).innerHTML = blocks.map(blockInputs).join('');
+    mountWheels(r);
   }
   sheet({
     title:'Editar tarea',
@@ -275,7 +276,8 @@ function taskEdit(task) {
       </div>
       <div id="tgsSimpleDuration" class="tgs-duration">
         <span>Duración estimada</span>
-        <div><label>Horas<input class="input" id="editHours" type="number" min="0" max="168" value="${Math.floor(baseDuration/60)}"></label><label>Minutos<input class="input" id="editMinutes" type="number" min="0" max="59" value="${baseDuration%60}"></label></div>
+        ${raw(durationWheel(baseDuration,{simple:true}))}
+        <small class="tgs-wheel-hint">Desliza para elegir horas y minutos. Cada sesión de enfoque dura hasta 1 hora.</small>
       </div>
       <button type="button" class="tgs-action tgs-secondary" id="tgsSplitToggle">Dividir en bloques</button>
       <div id="tgsBlocksEditor"><p class="sheetText">Divide el tiempo de esta tarea en partes. Cada bloque tiene su propia duración y progreso.</p>
@@ -288,6 +290,7 @@ function taskEdit(task) {
         const minutes = readDuration(r);
         if (!Number.isInteger(minutes) || minutes < 2 || minutes > MAX_DURATION_MIN) return toast('Elige una duración válida para dividir','err');
         const progressed = Math.ceil(spentSeconds(blocks[0])/60);
+        if (progressed >= minutes) return toast('Conserva el avance ya guardado antes de dividir','err');
         const first = Math.max(1, progressed, Math.min(60, minutes-1));
         blocks = [{...blocks[0], title:'Bloque 1', minutes:first}, {id:crypto.randomUUID(), title:'Bloque 2', minutes:Math.max(1, minutes-first), worked_sec:0}];
         split = true; drawBlocks(r);
@@ -314,17 +317,15 @@ function taskEdit(task) {
         if (!title) return toast('Escribe el título','err');
         let minutes = 0;
         if (split) {
-          if ($$('[data-hours], [data-minutes]', r).some(i => !i.checkValidity() || i.value === '')) return toast('Duraciones de bloque inválidas','err');
           syncBlocks(r);
           if (blocks.some(b=>!Number.isInteger(b.minutes)||b.minutes<1||b.minutes*60<spentSeconds(b))) return toast('Cada bloque debe tener un tiempo válido y conservar su avance','err');
           minutes = blocks.reduce((sum,b)=>sum+b.minutes,0);
         } else {
-          if (!$('#editHours',r).checkValidity() || !$('#editMinutes',r).checkValidity() || $('#editHours',r).value === '' || $('#editMinutes',r).value === '') return toast('Duración inválida','err');
           minutes = readDuration(r);
           if (minutes * 60 < spentSeconds(blocks[0])) return toast('La duración no puede ser menor al avance ya guardado','err');
           blocks = [{...blocks[0], minutes}];
         }
-        if (!Number.isInteger(minutes)||minutes<1||minutes>MAX_DURATION_MIN) return toast('Elige un tiempo entre 1 min y 7 días','err');
+        if (!Number.isInteger(minutes)||minutes<1||minutes>MAX_DURATION_MIN) return toast('Elige una duración válida de al menos 1 minuto','err');
         working = true;
         try {
           const saved = await updateTask(task.id,{title, duration_min:minutes, urgent:$('#editUrgent',r).checked,important:$('#editImportant',r).checked,
@@ -340,22 +341,22 @@ function taskEdit(task) {
 function selectFocus(task) {
   const blocks = blocksFor(task), available = blocks.filter(b=>remainingSeconds(b)>0);
   if (!available.length) return toast('Ya cubriste la duración. Completa o edita la tarea.');
-  if (blocks.length === 1 && Math.ceil(remainingSeconds(available[0])/60) <= 60) return beginFocus(task, available[0], remainingSeconds(available[0]));
+  if (blocks.length === 1 && Math.ceil(remainingSeconds(available[0])/60) <= MAX_SESSION_MIN) return beginFocus(task, available[0], remainingSeconds(available[0]));
   sheet({
     title:'Hacer tarea ahora',
     body:html`<p class="sheetText">${task.title}</p>
       <div class="field"><label for="focusBlock">Bloque a trabajar</label><select class="select" id="focusBlock">${raw(available.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.title)+' · '+esc(formatDuration(Math.ceil(remainingSeconds(b)/60)))+' pendientes</option>').join(''))}</select></div>
-      <div class="field"><label for="focusContribution">Minutos que quieres aportar ahora</label><input class="input" id="focusContribution" type="number" min="1" max="${Math.ceil(remainingSeconds(available[0])/60)}" value="${Math.min(60, Math.ceil(remainingSeconds(available[0])/60))}"></div>
+      <div class="field"><span>Tiempo que quieres aportar ahora (máximo 1 hora)</span>${raw(contributionWheel(Math.min(MAX_SESSION_MIN, Math.ceil(remainingSeconds(available[0])/60)),Math.min(MAX_SESSION_MIN, Math.ceil(remainingSeconds(available[0])/60))))}</div>
       <p class="sheetText">25 min de trabajo + 5 min de descanso. Se omite el último descanso al terminar el aporte.</p>`,
-    onOpen:({root:r})=>{$('#focusBlock',r).addEventListener('change',()=>{
+    onOpen:({root:r})=>{mountWheels(r);$('#focusBlock',r).addEventListener('change',()=>{
       const b=available.find(x=>x.id===$('#focusBlock',r).value); const mins=Math.ceil(remainingSeconds(b)/60);
-      $('#focusContribution',r).max=String(mins); $('#focusContribution',r).value=String(Math.min(60,mins));
+      const max=Math.min(MAX_SESSION_MIN,mins);setWheel($('#focusContribution',r).closest('[data-wheel]'),max,max);
     });},
     actions:[{label:'Empezar',variant:'primary',onClick:({close,root:r})=>{
       const block=available.find(b=>b.id===$('#focusBlock',r).value); const input=$('#focusContribution',r);
       const minutes=Number(input.value);
-      if (!block||!input.checkValidity()||!Number.isInteger(minutes)||minutes<1) return toast('Coloca un tiempo válido','err');
-      close(); beginFocus(task,block,Math.min(minutes*60,remainingSeconds(block)));
+      if (!block||!Number.isInteger(minutes)||minutes<1||minutes>MAX_SESSION_MIN||minutes>Math.ceil(remainingSeconds(block)/60)) return toast('Coloca un tiempo válido','err');
+      close(); beginFocus(task,block,contributionSeconds(minutes*60,remainingSeconds(block)));
     }}]
   });
 }
@@ -407,6 +408,7 @@ function paintFocus(f) {
   } else if (f.startedAt!==null) publishFocusProgress(f);
 }
 function beginFocus(task, block, targetSec) {
+  targetSec=contributionSeconds(targetSec,remainingSeconds(block));
   if (focus || targetSec<=0) return;
   const el=document.createElement('div'); el.className='tgs-focus'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
   el.setAttribute('aria-label','Pomodoro de '+task.title);

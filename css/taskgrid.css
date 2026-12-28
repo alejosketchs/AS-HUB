@@ -404,3 +404,28 @@ html[data-theme="dark"] .tgQuadEmpty{color:#aeb5c1;border-color:#ffffff35}
 }
 .tgs-note-editor .tgs-note-delete{color:#b22946}
 html[data-theme="dark"] .tgs-note-editor .tgs-note-delete{color:#ff8ba7}
+
+/* Alarm-style picker: swipe or scroll each column; keyboard also works. */
+.tgs-edit .tgs-wheel-pair,.tgs-wheel-pair{display:grid;grid-template-columns:1fr 1fr;gap:13px;min-width:0}
+.tgs-wheel-single{display:grid;max-width:200px;margin:auto;width:100%}
+.tgs-wheel-col{display:grid;gap:6px;min-width:0}
+.tgs-wheel-label{text-align:center;font-size:12px;font-weight:800;opacity:.85}
+.tgs-wheel{position:relative;display:grid;grid-template-rows:repeat(5,32px);overflow:hidden;border:2px solid var(--ink,currentColor);background:color-mix(in srgb,currentColor 4%,transparent);user-select:none;touch-action:none;cursor:ns-resize;outline-offset:3px;font-variant-numeric:tabular-nums}
+.tgs-wheel:focus-visible{outline:2px solid #8bbd26}
+.tgs-wheel-row{display:grid;place-items:center;min-width:0;font:750 18px/1 var(--mono,monospace);opacity:.42}
+.tgs-wheel-row:nth-of-type(1),.tgs-wheel-row:nth-of-type(5){opacity:.25}
+.tgs-wheel-row.is-selected{background:color-mix(in srgb,#c7f24a 27%,transparent);border-block:1px solid color-mix(in srgb,currentColor 55%,transparent);color:inherit;font-size:24px;font-weight:900;opacity:1}
+.tgs-wheel-row.is-empty{visibility:hidden}
+.tgs-wheel-hint{font-size:11px;line-height:1.4;opacity:.75}
+.tgs-block-input .tgs-wheel-pair{grid-column:1/4;align-self:center}
+.tgs-block-input [data-remove-block]{grid-column:4;align-self:center}
+@media(max-width:720px){.tgs-wheel{grid-template-rows:repeat(5,35px)}.tgs-wheel-row{font-size:17px}.tgs-wheel-row.is-selected{font-size:23px}}
+/* The task modal lives outside .tg; give its controls a theme-specific contrast. */
+.sheet:has(.tgs-edit),.sheet:has(.tgs-wheel-single){color:#141414}
+html[data-theme="dark"] .sheet:has(.tgs-edit),html[data-theme="dark"] .sheet:has(.tgs-wheel-single){background:#1a1e28;color:#f4efe6}
+html[data-theme="dark"] .tgs-edit,html[data-theme="dark"] .sheet:has(.tgs-wheel-single){--tg-ink:#f4efe6;--tg-panel:#242936}
+html[data-theme="dark"] .tgs-wheel{border-color:#eee;color:#f4efe6;background:#222632}
+html[data-theme="dark"] .tgs-wheel-row.is-selected{background:#c7f24a;color:#141414;border-color:#c7f24a}
+html[data-theme="dark"] .tgs-wheel-label,html[data-theme="dark"] .tgs-wheel-hint{color:#dce3ef}
+.tgs-wheel-row.is-selected{color:inherit}
+html[data-theme="dark"] .tgs-wheel-row.is-selected{color:#141414}

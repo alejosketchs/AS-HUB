@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pomodoroPlan,pomodoroAt,formatClock,formatDuration,taskBlocks,totalMinutes,totalSpent,remainingSeconds,quadOf,MAX_DURATION_MIN} from './tasks-focus.js';
+import {pomodoroPlan,pomodoroAt,formatClock,formatDuration,taskBlocks,totalMinutes,totalSpent,remainingSeconds,quadOf,MAX_DURATION_MIN,MAX_SESSION_MIN,durationFromParts,compareTaskDuration,contributionSeconds} from './tasks-focus.js';
 
 test('25 minute contribution has no trailing break',()=>{
   const plan=pomodoroPlan(25*60);
@@ -43,7 +43,8 @@ test('invalid durations and progress are bounded',()=>{
   const [b]=taskBlocks({focus_blocks:[{minutes:-4,worked_sec:-3}]});
   assert.equal(b.minutes,1); assert.equal(b.worked_sec,0);
   const [large]=taskBlocks({duration_min:999999});
-  assert.equal(large.minutes,MAX_DURATION_MIN);
+  assert.equal(large.minutes,999999);
+  assert.equal(taskBlocks({duration_min:MAX_DURATION_MIN+1})[0].minutes,MAX_DURATION_MIN);
 });
 test('matrix order follows Eisenhower priorities',()=>{
   assert.deepEqual([{urgent:true,important:true},{urgent:false,important:true},{urgent:true,important:false},{urgent:false,important:false}].map(quadOf),[1,2,3,4]);
@@ -52,4 +53,21 @@ test('formatting rounds countdown up and duration correctly',()=>{
   assert.equal(formatClock(59999),'01:00');
   assert.equal(formatClock(0),'00:00');
   assert.equal(formatDuration(125),'2 h 5 min');
+});
+
+test('duration has no practical hour limit and supports exact minutes',()=>{
+  assert.equal(durationFromParts(400,37),24037);
+  assert.equal(durationFromParts(0,59),59);
+  assert.equal(durationFromParts(0,0),0);
+  assert.ok(Number.isNaN(durationFromParts(0,60)));
+  assert.ok(Number.isNaN(durationFromParts(-1,30)));
+});
+test('each quadrant can order shortest-first; named blocks count toward total',()=>{
+  const a={duration_min:90}, b={duration_min:25}, c={duration_min:12,focus_blocks:[{minutes:20},{minutes:30}]};
+  assert.deepEqual([a,b,c].sort(compareTaskDuration),[b,c,a]);
+});
+test('one focus contribution is max 60 minutes, even for a long task',()=>{
+  assert.equal(contributionSeconds(7200,8000),3600);
+  assert.equal(contributionSeconds(3600,123),123);
+  assert.equal(pomodoroPlan(999999).filter(x=>x.kind==='work').reduce((n,s)=>n+s.ms,0),MAX_SESSION_MIN*60000);
 });

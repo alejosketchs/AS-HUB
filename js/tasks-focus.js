@@ -1,7 +1,11 @@
 // Pomodoro plan and task blocks. All worked time is separate from legacy timers.
 export const WORK_SECONDS = 25 * 60;
 export const BREAK_SECONDS = 5 * 60;
-export const MAX_DURATION_MIN = 7 * 24 * 60;
+// Storage uses PostgreSQL integer; no arbitrary user-facing duration limit.
+export const MAX_DURATION_MIN = 2147483647;
+export const MAX_SESSION_MIN = 60;
+export const durationFromParts = (hours, minutes) => Number.isSafeInteger(hours) && hours >= 0 && Number.isInteger(minutes) && minutes >= 0 && minutes < 60 && hours * 60 + minutes <= MAX_DURATION_MIN ? hours * 60 + minutes : NaN;
+export const contributionSeconds = (requested, remaining) => Math.max(0, Math.min(MAX_SESSION_MIN * 60, Math.floor(Number(requested) || 0), Math.floor(Number(remaining) || 0)));
 const num = (v, fallback = 0) => Number.isFinite(Number(v)) ? Math.round(Number(v)) : fallback;
 export const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, num(v, lo)));
 export const blockMinutes = (v) => clampInt(v, 1, MAX_DURATION_MIN);
@@ -20,7 +24,7 @@ export function taskBlocks(task) {
 export const totalMinutes = (blocks) => blocks.reduce((sum, b) => sum + blockMinutes(b.minutes), 0);
 export const totalSpent = (blocks) => blocks.reduce((sum, b) => sum + spentSeconds(b), 0);
 export function pomodoroPlan(workSeconds) {
-  let remain = clampInt(workSeconds, 0, MAX_DURATION_MIN * 60);
+  let remain = contributionSeconds(workSeconds, workSeconds);
   const segments = [];
   while (remain > 0) {
     const seconds = Math.min(WORK_SECONDS, remain);
@@ -59,3 +63,6 @@ export function formatDuration(minutes) {
   return hours ? hours + ' h' : min + ' min';
 }
 export const quadOf = (task) => task.important ? (task.urgent ? 1 : 2) : (task.urgent ? 3 : 4);
+
+// Stable order inside each Eisenhower group: estimated total, shortest first.
+export const compareTaskDuration = (a, b) => totalMinutes(taskBlocks(a)) - totalMinutes(taskBlocks(b));
