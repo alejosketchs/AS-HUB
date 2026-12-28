@@ -23,8 +23,8 @@ async function loadCreateClient() {
   throw lastError || new Error('No se pudo cargar la librería de datos');
 }
 
-// Se lee antes de crear el cliente, porque el cliente limpia el hash al leerlo.
-export const cameFromRecovery = /[#&]type=recovery/.test(location.hash || '');
+// Exige el PIN una vez al migrar desde el acceso anterior.
+try { localStorage.removeItem('assuite:auth'); } catch { /* storage unavailable */ }
 
 const createClient = await loadCreateClient();
 
@@ -32,7 +32,7 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: true, // enlace de "olvidé mi contraseña"
+    detectSessionInUrl: false,
     storageKey: AUTH_STORAGE_KEY,
   },
   realtime: { params: { eventsPerSecond: 5 } },
@@ -46,33 +46,25 @@ export async function getAuthSession() {
   return data?.session || null;
 }
 
-export async function signIn(email, password) {
-  const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw error;
+export async function signInWithPin(pin) {
+  const response = await fetch(SUPABASE_URL + '/functions/v1/as-suite-pin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },
+    body: JSON.stringify({ pin }),
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    const err = new Error('PIN sign-in failed');
+    err.code = response.status === 429 ? 'locked' : response.status === 401 || response.status === 400 ? 'invalid' : 'unavailable';
+    throw err;
+  }
+  const { access_token, refresh_token } = await response.json();
+  const { data, error } = await sb.auth.setSession({ access_token, refresh_token });
+  if (error || !data?.session) throw new Error('No session');
   return data.session;
 }
-
 /** scope 'local' = este dispositivo; 'global' = todos los dispositivos. */
 export async function signOut(scope = 'local') {
   const { error } = await sb.auth.signOut({ scope });
   if (error) throw error;
-}
-
-export async function sendPasswordReset(email) {
-  const redirectTo = location.origin + location.pathname;
-  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo });
-  if (error) throw error;
-}
-
-export async function setNewPassword(password) {
-  const { error } = await sb.auth.updateUser({ password });
-  if (error) throw error;
-}
-
-/** Avisa cuando el usuario llega desde el correo de recuperación. */
-export function onPasswordRecovery(cb) {
-  const { data } = sb.auth.onAuthStateChange((event) => {
-    if (event === 'PASSWORD_RECOVERY') cb();
-  });
-  return () => data.subscription.unsubscribe();
 }

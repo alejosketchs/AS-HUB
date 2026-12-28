@@ -1,9 +1,9 @@
 // AS SUITE - one personal profile, authenticated and remembered by Supabase.
 import { Finance } from './db.js';
 import {
-  getAuthSession, signIn, signOut, sendPasswordReset, setNewPassword, cameFromRecovery,
+  getAuthSession, signInWithPin, signOut,
 } from './supabase.js';
-import { $, html, toast } from './ui.js';
+import { $, html } from './ui.js';
 import { PERSONAL_PROFILE_ID } from './config.js';
 
 const PERFIL_CACHE = 'assuite:personal-profile';
@@ -45,31 +45,16 @@ export async function cerrarSesion({ todos = false } = {}) {
 
 function pintarLogin(box, msg = '') {
   box.innerHTML = html`
-    <p class="gateStep">Entrar</p>
-    <h2 class="gateTitle">Inicia sesión</h2>
-    <p class="gateHint" id="gateMsg">${msg || 'Entra una sola vez. Tu sesión queda recordada en este dispositivo.'}</p>
-    <form id="gateLogin" class="gateForm" novalidate>
-      <div class="field"><label for="gateEmail">CORREO</label>
-        <input class="input" id="gateEmail" type="email" autocomplete="username" required></div>
-      <div class="field"><label for="gatePass">CONTRASEÑA</label>
-        <input class="input" id="gatePass" type="password" autocomplete="current-password" required></div>
+    <p class="gateStep">AS SUITE</p>
+    <h2 class="gateTitle">Hola, Alejo</h2>
+    <p class="gateHint" id="gateMsg">${msg || 'Ingresa tu PIN de 4 dígitos.'}</p>
+    <form id="gatePinLogin" class="gateForm" novalidate>
+      <div class="field"><label for="gatePin">PIN</label>
+        <input class="input" id="gatePin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></div>
       <button class="btn btn--primary btn--block" type="submit">ENTRAR</button>
-      <button class="btn btn--sm gateKeySoft" type="button" data-act="reset">Olvidé mi contraseña</button>
     </form>`;
+  $('#gatePin')?.focus();
 }
-
-function pintarNuevaClave(box) {
-  box.innerHTML = html`
-    <p class="gateStep">Recuperar acceso</p>
-    <h2 class="gateTitle">Nueva contraseña</h2>
-    <p class="gateHint" id="gateMsg">Mínimo 10 caracteres. Que no la uses en otro sitio.</p>
-    <form id="gateNewPass" class="gateForm" novalidate>
-      <div class="field"><label for="gateNew">CONTRASEÑA NUEVA</label>
-        <input class="input" id="gateNew" type="password" autocomplete="new-password" minlength="10" required></div>
-      <button class="btn btn--primary btn--block" type="submit">GUARDAR</button>
-    </form>`;
-}
-
 const mensaje = (texto) => { const m = $('#gateMsg'); if (m) m.textContent = texto; };
 
 /**
@@ -111,13 +96,6 @@ export function requireSession() {
     box.addEventListener('click', async (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'logout') { await cerrarSesion(); return pintarLogin(box); }
-      if (act === 'reset') {
-        const email = $('#gateEmail')?.value || '';
-        if (!email.includes('@')) return mensaje('Escribe tu correo arriba y vuelve a tocar "Olvidé mi contraseña".');
-        try { await sendPasswordReset(email); mensaje('Si el correo es correcto, te llegó un enlace para crear una contraseña nueva.'); }
-        catch { mensaje('No se pudo enviar el correo. Intenta en unos minutos.'); }
-        return;
-      }
     });
 
     box.addEventListener('submit', async (e) => {
@@ -125,24 +103,21 @@ export function requireSession() {
       const btn = e.target.querySelector('[type=submit]');
       btn.disabled = true;
       try {
-        if (e.target.id === 'gateLogin') {
-          const s = await signIn($('#gateEmail').value, $('#gatePass').value);
-          user = s.user;
-          box.innerHTML = '<p class="gateHint">Entrando…</p>';
-          await trasCuenta();
-        } else if (e.target.id === 'gateNewPass') {
-          const nueva = $('#gateNew').value;
-          if (nueva.length < 10) { mensaje('Usa al menos 10 caracteres.'); return; }
-          await setNewPassword(nueva);
-          toast('Contraseña actualizada');
-          await trasCuenta();
-        }
+        if (e.target.id !== 'gatePinLogin') return;
+        const input = $('#gatePin');
+        const pin = input.value;
+        if (!/^\d{4}$/.test(pin)) { mensaje('Escribe los 4 dígitos.'); return; }
+        const s = await signInWithPin(pin);
+        input.value = '';
+        user = s.user;
+        box.innerHTML = '<p class="gateHint">Entrando.</p>';
+        await trasCuenta();
       } catch (err) {
-        mensaje(/invalid login/i.test(err?.message || '')
-          ? 'Correo o contraseña incorrectos.'
-          : /pwned|leaked|weak/i.test(err?.message || '')
-            ? 'Esa contraseña aparece en filtraciones públicas. Usa otra.'
-            : 'No se pudo completar. Revisa tu conexión e intenta otra vez.');
+        mensaje(err?.code === 'locked'
+          ? 'Demasiados intentos. Espera antes de volver a probar.'
+          : err?.code === 'invalid'
+            ? 'PIN incorrecto.'
+            : 'No se pudo conectar. Intenta nuevamente en unos minutos.');
       } finally {
         btn.disabled = false;
       }
@@ -161,7 +136,6 @@ export function requireSession() {
         return pintarLogin(box);
       }
       user = cuenta.user;
-      if (cameFromRecovery) return pintarNuevaClave(box);
       await trasCuenta();
     })();
   });

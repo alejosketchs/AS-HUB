@@ -2,21 +2,21 @@
 
 ## Cómo está protegido
 
-- **La puerta real es la sesión de Supabase Auth** (correo + contraseña).
+- **La puerta real es la sesión de Supabase Auth**. AS Hub inicia sesión con PIN validado en servidor.
   Sin sesión, la base responde "sin permiso" a todo.
 - **Solo los dueños entran.** La lista vive en `private.owners` (fuera de la API).
   La función `private.is_owner()` dice si quien llama está en esa lista.
 - **Cada tabla de `public`** tiene RLS activa y una sola política, `owner_all`:
   rol `authenticated` + `is_owner()`. El rol `anon` no tiene ningún permiso.
-- **El PIN** es solo un bloqueo rápido en el dispositivo (elegir Shori/Toli).
-  No protege la base.
+- **El PIN de AS Hub** se valida en la función as-suite-pin; el hash se guarda en una tabla privada, no en el frontend.
+  La función limita intentos fallidos y crea una sesión del único dueño mediante Auth; las políticas RLS siguen siendo obligatorias.
 - **El service role** (llave secreta) solo vive en el servidor: en la edge
   function `bancolombia-ingest` y en el cron de AS Reader. Nunca en el
   frontend ni en el repo. La llave *publicable* de `js/config.js` sí es pública
   y por sí sola no abre nada.
 - **Edge functions**: `bancolombia-ingest` exige el header `x-ingest-token`
   (un secreto que solo conocen Supabase y el Apps Script). Toda función nueva
-  debe pedir un secreto así o un JWT de un dueño (`verify_jwt = true`).
+  debe pedir un secreto así o un JWT de un dueño (`verify_jwt = true`). Excepción: as-suite-pin verifica en servidor el PIN con límite de intentos, y nunca entrega el service role.
 
 Código: un solo cliente en `js/supabase.js`; la entrada está en `js/session.js`.
 

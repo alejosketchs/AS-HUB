@@ -5,15 +5,15 @@ export const SUPABASE_KEY = 'sb_publishable_XC5v-_UBfrsnbTLIJPqe6w_xXz3tCA6';
 export const TZ = 'America/Bogota';
 export const CURRENCY = 'COP';
 
-export const APP_VERSION = '3.9.1';
+export const APP_VERSION = '3.9.2';
 export const PERSONAL_PROFILE_ID = 'alejo';
 /* Respaldo por si el servidor no informa la fecha del archivo.
    La fecha real se lee del encabezado Last-Modified (ver ui.js → buildDate). */
 export const BUILD_DATE = '2026-10-06';
 
 /* Sesión compartida por todo el Suite */
-/* Sesión real: Supabase Auth (correo + contraseña), guardada en este dispositivo. */
-export const AUTH_STORAGE_KEY = 'assuite:auth';
+/* Sesión real: Supabase Auth mediante PIN validado en servidor, guardada en este dispositivo. */
+export const AUTH_STORAGE_KEY = 'assuite:auth:pin-v1';
 
 /* Acentos disponibles para personalizar Finanzas.
    Paleta curada: todos conservan el contraste del sistema neo-brutalista. */
