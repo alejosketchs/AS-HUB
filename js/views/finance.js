@@ -8,7 +8,7 @@ import { TZ, ACCENTS, APP_VERSION } from '../config.js';
 import { perfilActivo, cerrarSesion } from '../session.js';
 import { bindCOPInput, formatCOPInput, parseCOP } from '../cop-input.js';
 import { batchSkipReasons } from '../bancolombia-text.js';
-import { parseBancolombiaAlert } from '../../supabase/functions/bancolombia-ingest/parser.js';
+import { alertWindow, AMOUNT_SRC, parseBancolombiaAlert, parseCOPAmount } from '../../supabase/functions/bancolombia-ingest/parser.js';
 import { findAutomaticTwins, findDuplicatePairs } from '../tx-dupes.js';
 import {
   withoutIgnored, totals as calcTotals,
@@ -67,6 +67,7 @@ const HORMIGA_RE = /caf[eé]|snack|antojo|mecato|golosina|dulce|helado|postre|ch
 let root;
 let state = {
   tab: 'movimientos',
+  showIgnored: false,
   profileId: '',
   year: 0, month: 0,
   weekOffset: 0,
@@ -449,9 +450,11 @@ function rowHTML(t) {
 }
 
 function viewMovimientos() {
-  const list = monthTx();
-  const t = totals(list);
-  const hoy = sumBy(list.filter((x) => isRealExpense(x) && x.transaction_date === todayISO()), amt);
+  const all = monthTx();
+  const ignoredCount = all.filter((x) => !!x.ignored).length;
+  const list = state.showIgnored ? all : withoutIgnored(all);
+  const t = totals(all);
+  const hoy = sumBy(all.filter((x) => isRealExpense(x) && x.transaction_date === todayISO()), amt);
   const re = reimbPending();
   const days = [...new Set(list.map((x) => x.transaction_date))].sort().reverse();
 
@@ -462,6 +465,7 @@ function viewMovimientos() {
           <span class="finTag">Tu mes en movimiento</span>
           <h2>Movimientos</h2>
         </div>
+        ${ignoredCount ? H`<button class="finBtn finBtn--sm finBtn--plain finIgnoredToggle" type="button" data-act="tx-toggle-ignored" aria-pressed="${state.showIgnored}">${state.showIgnored ? 'Ocultar ignorados' : 'Ver ignorados'} (${ignoredCount})</button>` : ''}
       </div>
 
       <div class="finMini finMini--4">
@@ -491,7 +495,7 @@ function viewMovimientos() {
             </div>
             ${raw(items.map(rowHTML).join(''))}
           </section>`;
-  }).join('')}</div>`) : H`<div class="finEmpty">Sin movimientos en ${MESES[state.month - 1]}. Toca el botón flotante “+” para registrar el primero.</div>`}
+  }).join('')}</div>`) : H`<div class="finEmpty">${ignoredCount ? 'No hay movimientos visibles. Usa «Ver ignorados» para revisar los que no cuentan en los totales.' : 'Sin movimientos en ' + MESES[state.month - 1] + '. Toca el botón flotante "+" para registrar el primero.'}</div>`}
     </div>`;
 }
 
@@ -859,23 +863,105 @@ function inboxMissing(item) {
   return inboxCodes(item).map((k) => INBOX_GAP_LABEL[k] || k);
 }
 
+// Estos datos son de lectura. No cambian los campos ni la fecha que guarda Completar.
+const INBOX_UNKNOWN = 'No identificado';
+function safeInboxCounterpart(value) {
+  const label = String(value || '').replace(/\s+/g, ' ').trim()
+    .split(/\s+(?:el\s+\d{1,2}[/-]\d|a las\s+\d|con\s+(?:tu|su)\b|desde\s+(?:tu|su)\b)|[.,;]\s*(?=si\s|[¿?]|dudas\b|consulta\b)|\s+[¿?]|\s+(?:si tienes dudas|si no reconoce[sz]?|comun[ií]quese)\b/i)[0]
+    .replace(/[.,;]+$/g, '').trim().slice(0, 160);
+  if (!label || /^(?:transferencia(?: (?:enviada|recibida|procesada))?|pago|compra|retiro|reverso|devoluci[oó]n|(?:la |una )?(?:cuenta|llave)|(?:tu|su) cuenta|no identificado)$/i.test(label)) return '';
+  // Cuentas, documentos o llaves numéricas largas nunca se presentan completos.
+  return label.replace(/\*?\d(?:[\s.-]?\d){4,}/g, (m) => '•••• ' + m.replace(/\D/g, '').slice(-4))
+    .replace(/\*+(\d{4})\b/g, '•••• $1');
+}
+
+function inboxCounterpart(windowText, amountMatch, p, fromRaw, type, isTransfer) {
+  const tail = amountMatch ? windowText.slice(amountMatch.index + amountMatch[0].length) : '';
+  let explicit = '';
+  if (isTransfer && type === 'expense') {
+    // En una transferencia saliente, la cuenta después de «a» es el destino;
+    // last4 del parser suele ser la cuenta de ORIGEN y no debe confundirse.
+    const account = tail.match(/\b(?:a|hacia)\s+((?:(?:la|una)\s+)?(?:cuenta|llave|nequi|daviplata)\b[^¿?]{0,130})/i);
+    const named = tail.match(/\b(?:a nombre de|a favor de|hacia|a)\s+((?!(?:las|los|la|tu|su|mi|una|un|trav[eé]s|partir|nombre)\b)[\p{L}\p{N}@*][^¿?]{1,120})/iu);
+    explicit = safeInboxCounterpart(account?.[1] || named?.[1]);
+  } else if (isTransfer && type === 'income') {
+    const origin = tail.match(/\bdesde\s+((?:(?:la|una)\s+)?(?:cuenta|llave)\b[^¿?]{0,130})/i)
+      || tail.match(/\ba las\s+\d{1,2}:\d{2}(?::\d{2})?\s+de\s+([^¿?]{2,120})/i);
+    explicit = safeInboxCounterpart(origin?.[1]);
+  }
+  return explicit || safeInboxCounterpart(p?.description) || safeInboxCounterpart(fromRaw?.description) || INBOX_UNKNOWN;
+}
+
+function inboxReportedOperation(windowText) {
+  // Mostrar solo una fecha/hora EXPRESA del banco; nunca usarla para guardar la transacción.
+  const m = windowText.match(/\bel\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s+a las\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\b(?:\s*([ap])\.?\s*m\.?)?/i);
+  if (!m) return '';
+  const [, day, month, year, hour, minute, second, ampm] = m;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (Number(year) < 2000 || date.getUTCDate() !== Number(day) || date.getUTCMonth() + 1 !== Number(month)
+      || date.getUTCFullYear() !== Number(year) || Number(hour) > 23 || Number(minute) > 59 || Number(second || '0') > 59) return '';
+  if (ampm && (Number(hour) < 1 || Number(hour) > 12)) return '';
+  const h = ampm ? Number(hour) % 12 + (ampm.toLowerCase() === 'p' ? 12 : 0) : Number(hour);
+  const pad = (v) => String(v).padStart(2, '0');
+  return pad(day) + '/' + pad(month) + '/' + year + ' · ' + pad(h) + ':' + minute + (second ? ':' + second : '');
+}
+
+function inboxFacts(item) {
+  const p = item?.parsed || null;
+  const rawText = item?.raw_text || '';
+  const windowText = alertWindow(rawText);
+  const amountMatch = new RegExp(AMOUNT_SRC).exec(windowText);
+  let fromRaw = null;
+  try { fromRaw = parseBancolombiaAlert(rawText); } catch { /* formato no identificado */ }
+  const amount = Number(p?.amount) > 0 ? Number(p.amount) : (Number(fromRaw?.amount) > 0 ? Number(fromRaw.amount) : parseCOPAmount(amountMatch?.[1]));
+  const type = ['expense', 'income'].includes(p?.type) ? p.type : fromRaw?.type;
+  const kind = p?.kind || fromRaw?.kind || '';
+  const isTransfer = /^transferencia/.test(kind) || /\btransfer\w*/i.test(windowText);
+  const when = item?.received_at ? new Date(item.received_at) : null;
+  const validWhen = !!when && Number.isFinite(when.getTime());
+  const date = validWhen ? when.toLocaleDateString('es-CO', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }) : INBOX_UNKNOWN;
+  const hour = validWhen ? when.toLocaleTimeString('es-CO', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }) : INBOX_UNKNOWN;
+  const direction = isTransfer
+    ? (type === 'expense' ? 'Transferencia enviada' : type === 'income' ? 'Transferencia recibida' : 'Transferencia · sentido no identificado')
+    : (kind ? kind.replace(/_/g, ' ').replace(/^\p{L}/u, (c) => c.toUpperCase()) : (type === 'income' ? 'Ingreso' : type === 'expense' ? 'Gasto' : INBOX_UNKNOWN));
+  const counterpartLabel = isTransfer ? (type === 'expense' ? 'Destino / destinatario' : type === 'income' ? 'Origen / remitente' : 'Origen o destino') : 'Comercio / referencia';
+  return {
+    date, hour, direction, counterpartLabel,
+    amount: Number.isFinite(amount) && amount > 0 ? new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount).replace(/\s+/g, '') : INBOX_UNKNOWN,
+    counterpart: inboxCounterpart(windowText, amountMatch, p, fromRaw, type, isTransfer),
+    reportedOperation: inboxReportedOperation(windowText),
+    amountLabel: isTransfer ? 'Monto de transferencia (COP)' : 'Monto (COP)',
+  };
+}
+
+function inboxFactsHTML(item) {
+  const f = inboxFacts(item);
+  return html`
+    <div class="finInboxSummary">
+      <div class="finInboxKind">${f.direction}</div>
+      <dl class="finInboxFacts">
+        <div><dt>Fecha de alerta</dt><dd>${f.date}</dd></div>
+        <div><dt>Hora de alerta (Bogotá)</dt><dd>${f.hour}</dd></div>
+        <div class="finInboxAmount"><dt>${f.amountLabel}</dt><dd>${f.amount}</dd></div>
+        <div class="finInboxDestination"><dt>${f.counterpartLabel}</dt><dd>${f.counterpart}</dd></div>
+      </dl>
+      ${f.reportedOperation ? H`<p class="finInboxReported">Operación informada por el banco: ${f.reportedOperation}</p>` : ''}
+    </div>`;
+}
+
 function inboxItemHTML(item) {
   const p = item.parsed;
   const codes = inboxCodes(item);
   const blocked = codes.some((k) => INBOX_BLOCKS.has(k));
   const missing = codes.filter((k) => !INBOX_BLOCKS.has(k)).map((k) => INBOX_GAP_LABEL[k] || k);
-  const guess = blocked
-    ? `No entra solo${p?.amount ? `: ${p.type === 'income' ? '+' : '−'} ${money(p.amount)}${p.description ? ' · ' + p.description : ''}` : ''}. Revísalo y, si corresponde, complétalo a mano.`
-    : (p ? `${p.type === 'income' ? '+' : '−'} ${money(p.amount)} · ${p.description}${p.last4 ? ' · ••••' + p.last4 : ''}`
-      : 'No se reconoció el formato del correo');
-  const cat = p?.category_name ? ` · ${p.category_name}${p.subcategory_name ? ' › ' + p.subcategory_name : ''}` : '';
-  const dateLabel = timeOf(item.received_at) ? dateAt(dayOf(item.received_at)).toLocaleDateString('es-CO') : '';
+  const cat = p?.category_name ? p.category_name + (p.subcategory_name ? ' › ' + p.subcategory_name : '') : '';
   return html`
     <article class="finInboxItem ${codes.length ? 'is-incomplete' : ''}" data-inbox="${item.id}">
       <div class="finInboxText">
         <h3>${item.subject || 'Correo de Bancolombia'}</h3>
-        ${dateLabel ? H`<div class="finInboxDate">${dateLabel}</div>` : ''}
-        <p class="finInboxDetail">${guess}${cat}</p>
+        ${raw(inboxFactsHTML(item))}
+        ${cat ? H`<p class="finInboxDetail">Categoría: ${cat}</p>` : ''}
+        ${blocked ? H`<p class="finInboxDetail">No entra solo. Revísalo y, si corresponde, complétalo a mano.</p>` : ''}
         ${missing.length ? H`<p class="finInboxMissing">Falta: ${missing.join(', ')}</p>` : ''}
       </div>
       <div class="finInboxActions">
@@ -1787,6 +1873,7 @@ function txSheet(tx, inboxItem) {
         ${inboxItem ? H`<p class="sheetText">Del correo: <b>${inboxItem.subject || 'alerta de Bancolombia'}</b>.
           La fecha queda en ${alertDay || 'el día de la alerta'}${timeOf(inboxItem.received_at) ? ' y la hora a las ' + timeOf(inboxItem.received_at) : ''} (Bogotá), no a la hora en que apruebas.
           Revisa categoría y reembolso antes de guardar${!guess ? ' (no se reconoció el formato, complétalos a mano)' : ''}.</p>
+          ${raw(inboxFactsHTML(inboxItem))}
           ${guess?.note ? H`<p class="sheetText">Nota del correo: ${guess.note}</p>` : ''}` : ''}
         <div class="finSeg" data-seg="type">
           <button type="button" data-v="expense" aria-pressed="${segType === 'expense'}">Gasto</button>
@@ -2322,6 +2409,7 @@ function wire() {
 
     /* --- movimientos --- */
     if (act === 'tx-new') return txSheet(null);
+    if (act === 'tx-toggle-ignored') { state.showIgnored = !state.showIgnored; return paint(); }
     if (act === 'tx-unignore') {
       const id = btn.closest('[data-tx]').dataset.tx;
       try {
@@ -2517,6 +2605,7 @@ export async function render(container) {
   state.year = Number(today.slice(0, 4));
   state.month = Number(today.slice(5, 7));
   state.tab = 'movimientos';
+  state.showIgnored = false;
   state.weekOffset = 0;
 
   hydrate();

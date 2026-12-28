@@ -78,20 +78,41 @@ function registerSW() {
 
 /* ---------------- instalación (Android / escritorio) ---------------- */
 let installPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  installPrompt = e;
-  const btn = document.createElement('button');
-  btn.className = 'btn btn--pink btn--sm';
-  btn.textContent = 'INSTALAR';
-  btn.addEventListener('click', async () => {
-    btn.remove();
-    installPrompt.prompt();
-    installPrompt = null;
-  });
-  $('.topbar .row')?.prepend(btn);
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  toast('AS Suite instalada');
 });
 
+function installHelp() {
+  const mobileApple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const message = mobileApple
+    ? 'Abre AS Suite en Safari. Toca Compartir y luego Añadir a pantalla de inicio.'
+    : 'Abre AS Suite en Chrome o Edge. Busca Instalar aplicación o Añadir a pantalla de inicio en el menú del navegador.';
+  sheet({
+    title: 'Instalar AS Suite',
+    body: html`<p class="sheetText">${message}</p><p class="sheetText">Si ya está instalada, busca AS HUB en tu menú de aplicaciones.</p>`,
+    actions: [{label:'Entendido',variant:'primary',onClick:({close})=>close()}],
+  });
+}
+
+async function installApp() {
+  if (isInstalled()) { toast('AS Suite ya está instalada en este dispositivo'); return; }
+  if (!installPrompt) { setTimeout(installHelp, 190); return; }
+  const event = installPrompt;
+  installPrompt = null;
+  try {
+    await event.prompt();
+    const choice = await event.userChoice;
+    if (choice?.outcome === 'accepted') toast('Instalación solicitada');
+  } catch { setTimeout(installHelp,190); }
+}
 /* ---------------- inicio ---------------- */
 async function boot() {
   registerSW();
@@ -108,6 +129,7 @@ async function boot() {
 
   $('#btnWho').addEventListener('click', () => openUserSettings({
     onChange: async () => { paintWho(); await navigate(); },
+    onInstall: installApp, isInstalled: isInstalled(),
   }));
 
   // Al volver a la app tras un rato, refresca la vista.

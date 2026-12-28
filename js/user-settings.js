@@ -111,7 +111,7 @@ function appearanceEditor(onChange) {
   });
 }
 
-export function openUserSettings({ onChange } = {}) {
+export function openUserSettings({ onChange, onInstall, isInstalled = false } = {}) {
   const p = perfilActivo();
   sheet({
     title: 'Usuario y ajustes',
@@ -120,12 +120,14 @@ export function openUserSettings({ onChange } = {}) {
       <div class="userMenu">
         <button type="button" data-setting="profile"><i>✍️</i><span><b>Perfil</b><small>Nombre, emoji y cuenta</small></span></button>
         <button type="button" data-setting="appearance"><i>🎨</i><span><b>Apariencia</b><small>Tema y color de interfaz</small></span></button>
+        <button type="button" data-setting="install"><i>↓</i><span><b>Instalar en este dispositivo</b><small>${isInstalled ? 'Ya instalada en este dispositivo' : 'Acceso directo como aplicación'}</small></span></button>
         <button class="is-soft" type="button" data-setting="logout"><i>🚪</i><span><b>Cerrar sesión</b><small>Solo en este dispositivo</small></span></button>
       </div>`,
     onOpen: ({ root, close }) => {
       $$('[data-setting]', root).forEach((button) => button.addEventListener('click', () => {
         const action = button.dataset.setting;
         close();
+        if (action === 'install') { onInstall?.(); return; }
         setTimeout(async () => {
           if (action === 'profile') profileEditor(onChange);
           if (action === 'appearance') appearanceEditor(onChange);
