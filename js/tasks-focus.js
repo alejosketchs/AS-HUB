@@ -66,3 +66,34 @@ export const quadOf = (task) => task.important ? (task.urgent ? 1 : 2) : (task.u
 
 // Stable order inside each Eisenhower group: estimated total, shortest first.
 export const compareTaskDuration = (a, b) => totalMinutes(taskBlocks(a)) - totalMinutes(taskBlocks(b));
+
+// A completed break is a hard gate. Wall-clock time while waiting never counts as work.
+export function focusElapsed(plan, offsetMs, startedAt, now) {
+  const total = plan.reduce((sum, phase) => sum + phase.ms, 0);
+  const offset = Math.max(0, Math.min(total, Number(offsetMs) || 0));
+  if (startedAt == null) return { elapsedMs: offset, waiting: false };
+  const elapsed = Math.min(total, offset + Math.max(0, now - startedAt));
+  let end = 0;
+  for (const phase of plan) {
+    end += phase.ms;
+    if (phase.kind === 'break' && end > offset && elapsed >= end) {
+      return { elapsedMs: end, waiting: true };
+    }
+  }
+  return { elapsedMs: elapsed, waiting: false };
+}
+
+// Return just the most recent meaningful cue after a delayed or background tick.
+export function focusNotice(plan, from, to) {
+  if (to <= from) return null;
+  let start = 0, cue = null;
+  for (let i = 0; i < plan.length; i++) {
+    const phase = plan[i], end = start + phase.ms;
+    if (phase.kind === 'work' && phase.ms >= 60000 && from < start + phase.ms / 2 && to >= start + phase.ms / 2) cue = 'half';
+    if (from < end && to >= end) {
+      cue = i === plan.length - 1 ? 'done' : phase.kind === 'break' ? 'ready' : 'break';
+    }
+    start = end;
+  }
+  return cue;
+}

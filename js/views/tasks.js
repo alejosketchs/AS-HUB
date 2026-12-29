@@ -3,7 +3,7 @@ import { Tasks, Notes, watch, unwatch, readCache, writeCache } from '../db.js';
 import { $, $$, html, raw, esc, sheet, toast, todayISO, addDays } from '../ui.js';
 import { perfilActivo } from '../session.js';
 import { MAX_DURATION_MIN, MAX_SESSION_MIN, compareTaskDuration, contributionSeconds, taskBlocks, totalMinutes, totalSpent, remainingSeconds,
-  spentSeconds, pomodoroPlan, pomodoroAt, formatClock, formatDuration, quadOf } from '../tasks-focus.js';
+  spentSeconds, pomodoroPlan, pomodoroAt, formatClock, formatDuration, quadOf, focusElapsed, focusNotice } from '../tasks-focus.js';
 import {durationWheel, contributionWheel, mountWheels, setWheel, readWheelDuration} from '../duration-wheel.js';
 
 const QUADS = [
@@ -339,6 +339,7 @@ function taskEdit(task) {
 }
 
 function selectFocus(task) {
+  if (focus) { setCompact(focus,false); return; }
   const blocks = blocksFor(task), available = blocks.filter(b=>remainingSeconds(b)>0);
   if (!available.length) return toast('Ya cubriste la duración. Completa o edita la tarea.');
   if (blocks.length === 1 && Math.ceil(remainingSeconds(available[0])/60) <= MAX_SESSION_MIN) return beginFocus(task, available[0], remainingSeconds(available[0]));
@@ -347,7 +348,7 @@ function selectFocus(task) {
     body:html`<p class="sheetText">${task.title}</p>
       <div class="field"><label for="focusBlock">Bloque a trabajar</label><select class="select" id="focusBlock">${raw(available.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.title)+' · '+esc(formatDuration(Math.ceil(remainingSeconds(b)/60)))+' pendientes</option>').join(''))}</select></div>
       <div class="field"><span>Tiempo que quieres aportar ahora (máximo 1 hora)</span>${raw(contributionWheel(Math.min(MAX_SESSION_MIN, Math.ceil(remainingSeconds(available[0])/60)),Math.min(MAX_SESSION_MIN, Math.ceil(remainingSeconds(available[0])/60))))}</div>
-      <p class="sheetText">25 min de trabajo + 5 min de descanso. Se omite el último descanso al terminar el aporte.</p>`,
+      <p class="sheetText">25 min de trabajo + 5 min de descanso. Tras cada descanso, pulsa Empezar siguiente. Se omite el último descanso al terminar el aporte.</p>`,
     onOpen:({root:r})=>{mountWheels(r);$('#focusBlock',r).addEventListener('change',()=>{
       const b=available.find(x=>x.id===$('#focusBlock',r).value); const mins=Math.ceil(remainingSeconds(b)/60);
       const max=Math.min(MAX_SESSION_MIN,mins);setWheel($('#focusContribution',r).closest('[data-wheel]'),max,max);
@@ -360,7 +361,7 @@ function selectFocus(task) {
     }}]
   });
 }
-const elapsedOf = (f, now = Date.now()) => f.offsetMs + (f.startedAt == null ? 0 : Math.max(0, now-f.startedAt));
+const elapsedOf = (f, now = Date.now()) => focusElapsed(f.plan,f.offsetMs,f.startedAt,now).elapsedMs;
 function publishFocusProgress(f, {force=false}={}) {
   const p = pomodoroAt(f.plan,elapsedOf(f));
   const seconds = f.baseSec+p.workedSec;
@@ -385,22 +386,144 @@ function publishFocusProgress(f, {force=false}={}) {
   });
   return f.saving;
 }
+// Short, distinct notification chimes; no media download or persistent microphone permission.
+let chimeContext = null;
+function unlockChime() {
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return Promise.resolve();
+    chimeContext ||= new Audio();
+    return chimeContext.state === 'suspended' ? chimeContext.resume().catch(()=>{}) : Promise.resolve();
+  } catch { return Promise.resolve(); }
+}
+function chime(f, cue) {
+  if (f.muted || !chimeContext || chimeContext.state !== 'running') return;
+  const signals = {
+    start:[523,659], half:[740,740], break:[659,523,392],
+    ready:[392,523,659], done:[523,659,784,1047],
+  };
+  const now=chimeContext.currentTime;
+  (signals[cue]||[]).forEach((frequency,i)=>{
+    const osc=chimeContext.createOscillator(), gain=chimeContext.createGain();
+    const t=now+i*.22;
+    osc.type='sine';osc.frequency.value=frequency;
+    gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.15,t+.025);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.19);
+    osc.connect(gain);gain.connect(chimeContext.destination);
+    osc.start(t);osc.stop(t+.21);
+  });
+}
+function setCompact(f, compact) {
+  if (focus!==f) return;
+  f.compact=compact;
+  f.el.classList.toggle('is-compact',compact);
+  f.el.setAttribute('aria-modal',String(!compact));
+  document.body.style.overflow=compact ? f.previousOverflow : 'hidden';
+  $('#tgsFocusCompact',f.el).textContent=compact?'Ampliar':'Minimizar';
+}
+function toggleFocus(f) {
+  if(focus!==f || f.finished) return;
+  unlockChime();
+  paintFocus(f);
+  if(f.finished) return;
+  if(f.waiting) {
+    f.waiting=false;f.startedAt=Date.now();chime(f,'start');
+  } else if(f.startedAt!==null) {
+    f.offsetMs=elapsedOf(f);f.startedAt=null;publishFocusProgress(f,{force:true});
+  } else f.startedAt=Date.now();
+  paintFocus(f);
+}
+async function openFloating(f) {
+  if(focus!==f) return;
+  if(f.pip && !f.pip.closed) return;
+  if(!('documentPictureInPicture' in window)) {
+    setCompact(f,true); $('#tgsFocusStatus',f.el).textContent='Ventana pequeña dentro de AS Home. Para tenerla sobre otras apps, usa Chrome o Edge compatible.';
+    return;
+  }
+  try {
+    const pip=await window.documentPictureInPicture.requestWindow({width:300,height:208});
+    if(focus!==f || f.closing){pip.close();return;}
+    f.pip=pip;
+    const d=pip.document;
+    d.title='AS HOME | Pomodoro';
+    d.documentElement.lang='es';
+    const style=d.createElement('style');
+    style.textContent=`
+      *{box-sizing:border-box}body{margin:0;background:#330d29;color:#fff5fc;font:14px system-ui,sans-serif;padding:12px 14px;display:grid;gap:5px;height:100vh;align-content:center}
+      body[data-phase=break]{background:#261b49}body[data-phase=ready]{background:#451333}body[data-phase=done]{background:#34112c}
+      #pipPhase{font-size:11px;letter-spacing:.13em;font-weight:900;color:#ff8cce}
+      #pipTitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;opacity:.86}
+      #pipClock{font:900 clamp(31px,18vw,54px)/1 monospace;letter-spacing:-.05em;font-variant-numeric:tabular-nums;text-align:center}
+      #pipStep{font-size:11px;text-align:center;color:#edd0e3}.pip-meter{height:5px;background:#ffffff25;overflow:hidden}
+      #pipProgress{display:block;height:100%;background:#ff53bc}.pip-controls{display:flex;gap:6px;justify-content:center}
+      button{font:750 12px system-ui;background:#f65bb8;border:0;border-radius:4px;color:#220c20;cursor:pointer;min-height:30px;padding:5px 10px}
+      button.secondary{background:#ffffff18;color:#fff5fc}button:focus-visible{outline:2px solid white;outline-offset:2px}
+      button[hidden]{display:none}
+    `;
+    d.head.append(style);
+    d.body.innerHTML='<span id="pipPhase"></span><span id="pipTitle"></span><div id="pipClock"></div><div class="pip-meter"><i id="pipProgress"></i></div><span id="pipStep"></span><div class="pip-controls"><button id="pipPause"></button><button id="pipMute" class="secondary" aria-label="Silenciar avisos">🔊</button><button id="pipBack" class="secondary">Ampliar</button></div>';
+    d.getElementById('pipTitle').textContent=f.task.title;
+    d.getElementById('pipPause').addEventListener('click',()=>toggleFocus(f));
+    d.getElementById('pipMute').addEventListener('click',()=>toggleMute(f));
+    d.getElementById('pipBack').addEventListener('click',()=>{window.focus();setCompact(f,false);});
+    // An interval in the always-visible document also ticks when the opener is minimized.
+    f.pipInterval=pip.setInterval(()=>paintFocus(f),200);
+    pip.addEventListener('pagehide',()=>{
+      try{pip.clearInterval(f.pipInterval);}catch{}
+      if(f.pip===pip){f.pip=null;f.pipInterval=null;if(focus===f)$('#tgsFocusFloat',f.el).textContent='Ventana flotante';}
+    },{once:true});
+    $('#tgsFocusFloat',f.el).textContent='Ventana flotante abierta';
+    paintFocus(f);
+  } catch {
+    if(focus===f){setCompact(f,true);$('#tgsFocusStatus',f.el).textContent='Ventana flotante no disponible. Puedes reintentar con el botón.';}
+  }
+}
+function toggleMute(f) {
+  f.muted=!f.muted;
+  if(!f.muted){unlockChime().then(()=>{if(focus===f)chime(f,'start');});}
+  paintFocus(f);
+}
+function paintFloating(f,phase,phaseName,clock,step,pauseLabel,percentage) {
+  if(!f.pip || f.pip.closed) return;
+  try {
+    const d=f.pip.document, id=k=>d.getElementById(k);
+    d.body.dataset.phase=f.waiting?'ready':phase.kind;
+    id('pipPhase').textContent=phaseName;id('pipClock').textContent=clock;
+    id('pipStep').textContent=step;id('pipProgress').style.width=percentage+'%';
+    id('pipPause').textContent=pauseLabel;id('pipPause').hidden=phase.done;
+    id('pipMute').textContent=f.muted?'🔇':'🔊';id('pipMute').setAttribute('aria-label',f.muted?'Activar avisos':'Silenciar avisos');
+  } catch {}
+}
 function paintFocus(f) {
   if (focus!==f) return;
-  const elapsed=elapsedOf(f), phase=pomodoroAt(f.plan,elapsed);
-  const phaseName=phase.done?'¡Tiempo cumplido!':phase.kind==='work'?'ENFOQUE':'DESCANSO';
-  f.el.dataset.phase=phase.kind;
+  const checkpoint=focusElapsed(f.plan,f.offsetMs,f.startedAt,Date.now());
+  const elapsed=checkpoint.elapsedMs, phase=pomodoroAt(f.plan,elapsed);
+  const cue=focusNotice(f.plan,f.lastPaintElapsed,elapsed);
+  f.lastPaintElapsed=elapsed;
+  if(cue) chime(f,cue);
+  if(checkpoint.waiting){
+    f.waiting=true;f.offsetMs=elapsed;f.startedAt=null;
+    publishFocusProgress(f,{force:true});
+  }
+  const phaseName=phase.done?'¡TIEMPO CUMPLIDO!':f.waiting?'DESCANSO TERMINADO':phase.kind==='work'?'ENFOQUE':'DESCANSO';
+  const clock=formatClock(f.waiting?0:phase.remainingMs);
+  const step=phase.done?'Aporte completado':f.waiting?'Listo para el siguiente bloque · '+phase.workIndex+' de '+phase.workCount:'Pomodoro '+phase.workIndex+' de '+phase.workCount;
+  const pauseLabel=f.waiting?'Empezar siguiente':f.startedAt==null?'Reanudar':'Pausar';
+  const percentage=Math.min(100,100*phase.workedSec/f.targetSec);
+  f.el.dataset.phase=f.waiting?'ready':phase.kind;
   $('#tgsFocusPhase',f.el).textContent=phaseName;
-  $('#tgsFocusClock',f.el).textContent=formatClock(phase.remainingMs);
-  $('#tgsFocusStep',f.el).textContent=phase.done?'Aporte completado':('Pomodoro '+phase.workIndex+' de '+phase.workCount);
-  $('#tgsFocusProgress',f.el).style.width=(100*phase.workedSec/f.targetSec)+'%';
+  $('#tgsFocusClock',f.el).textContent=clock;
+  $('#tgsFocusStep',f.el).textContent=step;
+  $('#tgsFocusProgress',f.el).style.width=percentage+'%';
   $('#tgsFocusWorked',f.el).textContent=formatDuration(Math.floor(phase.workedSec/60))+' / '+formatDuration(Math.ceil(f.targetSec/60))+' de enfoque';
-  $('#tgsFocusPause',f.el).textContent=f.startedAt==null?'Reanudar':'Pausar';
+  $('#tgsFocusPause',f.el).textContent=pauseLabel;
+  $('#tgsFocusMute',f.el).textContent=f.muted?'🔇 Sonido apagado':'🔊 Sonido activado';
+  $('#tgsFocusMute',f.el).setAttribute('aria-pressed',String(!f.muted));
+  paintFloating(f,phase,phaseName,clock,step,pauseLabel,percentage);
   if (phase.done) {
     if (!f.finished) {
-      f.finished=true; f.offsetMs=f.plan.reduce((s,p)=>s+p.ms,0); f.startedAt=null;
-      clearInterval(f.interval);
-      publishFocusProgress(f,{force:true});
+      f.finished=true; f.offsetMs=f.plan.reduce((sum,p)=>sum+p.ms,0); f.startedAt=null;
+      clearInterval(f.interval);publishFocusProgress(f,{force:true});
     }
     $('#tgsFocusPause',f.el).hidden=true;
     $('#tgsFocusExit',f.el).textContent='Volver a tareas';
@@ -410,27 +533,30 @@ function paintFocus(f) {
 function beginFocus(task, block, targetSec) {
   targetSec=contributionSeconds(targetSec,remainingSeconds(block));
   if (focus || targetSec<=0) return;
+  const audioReady=unlockChime();
   const el=document.createElement('div'); el.className='tgs-focus'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
   el.setAttribute('aria-label','Pomodoro de '+task.title);
   el.innerHTML=html`<div class="tgs-focus-content"><span class="tgs-focus-tag" id="tgsFocusPhase">ENFOQUE</span>
-    <h2>${task.title}</h2><p>${block.title}</p><span id="tgsFocusStep">Pomodoro 1</span>
+    <h2>${task.title}</h2><p class="tgs-focus-block">${block.title}</p><span id="tgsFocusStep">Pomodoro 1</span>
     <div class="tgs-focus-clock" id="tgsFocusClock">25:00</div>
     <div class="tgs-focus-meter"><i id="tgsFocusProgress"></i></div><span id="tgsFocusWorked"></span>
     <div class="tgs-focus-buttons"><button class="tgs-action" id="tgsFocusPause" type="button">Pausar</button><button class="tgs-action tgs-secondary" id="tgsFocusExit" type="button">Guardar avance y salir</button><button class="tgs-action" id="tgsFocusComplete" type="button" hidden>Completar tarea</button></div>
-    <small id="tgsFocusStatus" role="status">Guardando tu avance…</small>
+    <div class="tgs-focus-tools"><button type="button" id="tgsFocusMute" aria-pressed="true">🔊 Sonido activado</button><button type="button" id="tgsFocusCompact">Minimizar</button><button type="button" id="tgsFocusFloat">Ventana flotante</button></div>
+    <small id="tgsFocusStatus" role="status">Guardando tu avance.</small>
     </div>`;
   document.body.appendChild(el);
-  const f={el,task,taskId:task.id,blockId:block.id,baseSec:spentSeconds(block),targetSec, plan:pomodoroPlan(targetSec),offsetMs:0,startedAt:Date.now(),lastFlush:0,lastIndex:-1,lastSaved:spentSeconds(block),finished:false,saving:null};
+  const f={el,task,taskId:task.id,blockId:block.id,baseSec:spentSeconds(block),targetSec, plan:pomodoroPlan(targetSec),offsetMs:0,startedAt:Date.now(),lastFlush:0,lastIndex:-1,lastSaved:spentSeconds(block),lastPaintElapsed:0,waiting:false,muted:false,finished:false,saving:null};
   focus=f;
+  audioReady.then(()=>{if(focus===f) chime(f,'start');});
   f.previousOverflow=document.body.style.overflow; document.body.style.overflow='hidden';
   f.pagehide=()=>{ rememberFocus(f.taskId,f.blockId,f.baseSec+pomodoroAt(f.plan,elapsedOf(f)).workedSec); };
+  f.visibility=()=>paintFocus(f);
   window.addEventListener('pagehide',f.pagehide);
-  $('#tgsFocusPause',el).addEventListener('click',()=>{
-    if (focus!==f||f.finished) return;
-    if (f.startedAt!==null) {f.offsetMs=elapsedOf(f); f.startedAt=null;publishFocusProgress(f,{force:true});}
-    else f.startedAt=Date.now();
-    paintFocus(f);
-  });
+  document.addEventListener('visibilitychange',f.visibility);
+  $('#tgsFocusPause',el).addEventListener('click',()=>toggleFocus(f));
+  $('#tgsFocusMute',el).addEventListener('click',()=>toggleMute(f));
+  $('#tgsFocusCompact',el).addEventListener('click',()=>setCompact(f,!f.compact));
+  $('#tgsFocusFloat',el).addEventListener('click',()=>openFloating(f));
   $('#tgsFocusExit',el).addEventListener('click',()=>finishFocus(f));
   $('#tgsFocusComplete',el).addEventListener('click',async()=>{
     await finishFocus(f);
@@ -438,12 +564,16 @@ function beginFocus(task, block, targetSec) {
   });
   f.interval=setInterval(()=>paintFocus(f),200);
   paintFocus(f); $('#tgsFocusPause',el).focus();
+  // Open on the original Hacer click, which is the required browser gesture.
+  if ('documentPictureInPicture' in window) openFloating(f);
 }
 async function finishFocus(f=focus) {
   if (!f || f.closing) return f?.saving;
   f.closing=true;
   f.offsetMs=elapsedOf(f);f.startedAt=null;
   clearInterval(f.interval);window.removeEventListener('pagehide',f.pagehide);
+  document.removeEventListener('visibilitychange',f.visibility);
+  if(f.pip){try{f.pip.clearInterval(f.pipInterval);f.pip.close();}catch{}}
   if (focus===f) {
     focus=null;document.body.style.overflow=f.previousOverflow||'';f.el.remove();paint();
   }
@@ -540,6 +670,7 @@ export async function render(container) {
   await reload(gen);
 }
 export function destroy() {
-  if(focus)finishFocus(focus);
+  // The floating focus session remains live when switching app sections.
+  if(focus)setCompact(focus,true);
   ++renderGeneration;clearTimeout(reloadTimer);unwatch('tasks');root=null;frame=null;delete document.body.dataset.skin;
 }

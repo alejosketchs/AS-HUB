@@ -429,3 +429,29 @@ html[data-theme="dark"] .tgs-wheel-row.is-selected{background:#c7f24a;color:#141
 html[data-theme="dark"] .tgs-wheel-label,html[data-theme="dark"] .tgs-wheel-hint{color:#dce3ef}
 .tgs-wheel-row.is-selected{color:inherit}
 html[data-theme="dark"] .tgs-wheel-row.is-selected{color:#141414}
+
+/* Focus mode: magenta for work, violet for rest, and compact bottom-left fallback. */
+.tgs-focus{background:#330d29;color:#fff5fc}
+.tgs-focus[data-phase=break]{background:#261b49}
+.tgs-focus[data-phase=ready]{background:#451333}
+.tgs-focus[data-phase=done]{background:#34112c}
+.tgs-focus .tgs-focus-tag,.tgs-focus .tgs-action:not(.tgs-secondary){background:#f65bb8;color:#220c20;border-color:#220c20;box-shadow:3px 3px 0 #220c20}
+.tgs-focus[data-phase=break] .tgs-focus-tag{background:#b9a2f7;color:#211239}
+.tgs-focus-meter{border-color:#ff8cce}
+.tgs-focus-meter i{background:#ff53bc}
+.tgs-focus p,.tgs-focus #tgsFocusStep,.tgs-focus small{color:#edd0e3}
+.tgs-focus-tools{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.tgs-focus-tools button{padding:8px 12px;min-height:40px;background:#ffffff18;border:1px solid #ffffff64;color:#fff5fc;font-weight:700;cursor:pointer}
+.tgs-focus-tools button:focus-visible{outline:2px solid #ff8cce;outline-offset:2px}
+.tgs-focus.is-compact{inset:auto auto max(14px,env(safe-area-inset-bottom)) 14px;width:min(316px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:13px 14px;border:2px solid #ff8cce;border-radius:10px;box-shadow:0 8px 30px #0008}
+.tgs-focus.is-compact .tgs-focus-content{gap:7px;width:100%}
+.tgs-focus.is-compact h2{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tgs-focus.is-compact .tgs-focus-block,.tgs-focus.is-compact #tgsFocusWorked{display:none}
+.tgs-focus.is-compact .tgs-focus-clock{font-size:48px}
+.tgs-focus.is-compact .tgs-focus-tag{font-size:10px;padding:4px 8px}
+.tgs-focus.is-compact .tgs-focus-meter{height:6px}
+.tgs-focus.is-compact .tgs-focus-buttons{gap:6px;margin:0;align-items:center}
+.tgs-focus.is-compact .tgs-focus-buttons .tgs-action{min-height:34px;padding:6px 9px;font-size:11px}
+.tgs-focus.is-compact .tgs-focus-tools{gap:4px}
+.tgs-focus.is-compact .tgs-focus-tools button{min-height:30px;font-size:10px;padding:4px 5px}
+.tgs-focus.is-compact small{font-size:10px}

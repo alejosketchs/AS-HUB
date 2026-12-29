@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pomodoroPlan,pomodoroAt,formatClock,formatDuration,taskBlocks,totalMinutes,totalSpent,remainingSeconds,quadOf,MAX_DURATION_MIN,MAX_SESSION_MIN,durationFromParts,compareTaskDuration,contributionSeconds} from './tasks-focus.js';
+import {pomodoroPlan,pomodoroAt,formatClock,formatDuration,taskBlocks,totalMinutes,totalSpent,remainingSeconds,quadOf,MAX_DURATION_MIN,MAX_SESSION_MIN,durationFromParts,compareTaskDuration,contributionSeconds,focusElapsed,focusNotice} from './tasks-focus.js';
 
 test('25 minute contribution has no trailing break',()=>{
   const plan=pomodoroPlan(25*60);
@@ -70,4 +70,33 @@ test('one focus contribution is max 60 minutes, even for a long task',()=>{
   assert.equal(contributionSeconds(7200,8000),3600);
   assert.equal(contributionSeconds(3600,123),123);
   assert.equal(pomodoroPlan(999999).filter(x=>x.kind==='work').reduce((n,s)=>n+s.ms,0),MAX_SESSION_MIN*60000);
+});
+
+test('a break ends at a manual gate even after background throttling',()=>{
+  const plan=pomodoroPlan(60*60);
+  const start=1000;
+  const checkpoint=focusElapsed(plan,0,start,start+43*60000);
+  assert.deepEqual(checkpoint,{elapsedMs:30*60000,waiting:true});
+  assert.equal(pomodoroAt(plan,checkpoint.elapsedMs).workedSec,25*60);
+  assert.deepEqual(focusElapsed(plan,checkpoint.elapsedMs,null,start+90*60000),{elapsedMs:30*60000,waiting:false});
+  const resume=start+90*60000;
+  assert.equal(pomodoroAt(plan,focusElapsed(plan,checkpoint.elapsedMs,resume,resume+60000).elapsedMs).workedSec,26*60);
+  assert.deepEqual(focusElapsed(plan,30*60000,resume,resume+80*60000),{elapsedMs:60*60000,waiting:true});
+  assert.equal(pomodoroAt(plan,focusElapsed(plan,60*60000,resume,resume+50*60000).elapsedMs).done,true);
+});
+test('paused mid-break and one short session are handled correctly',()=>{
+  const plan=pomodoroPlan(30*60);
+  assert.deepEqual(focusElapsed(plan,27*60000,null,9999999),{elapsedMs:27*60000,waiting:false});
+  assert.deepEqual(focusElapsed(plan,27*60000,1000,1000+4*60000),{elapsedMs:30*60000,waiting:true});
+  assert.equal(focusElapsed(pomodoroPlan(2*60),0,1000,9999999).elapsedMs,120000);
+});
+test('cue at halfway, rest start, rest end, and completion exactly once per crossing',()=>{
+  const plan=pomodoroPlan(30*60);
+  assert.equal(focusNotice(plan,0,12.5*60000),'half');
+  assert.equal(focusNotice(plan,12.5*60000,13*60000),null);
+  assert.equal(focusNotice(plan,24*60000,25*60000),'break');
+  assert.equal(focusNotice(plan,29*60000,30*60000),'ready');
+  assert.equal(focusNotice(plan,24*60000,30*60000),'ready');
+  assert.equal(focusNotice(plan,30*60000,30*60000),null);
+  assert.equal(focusNotice(plan,30*60000,35*60000),'done');
 });
