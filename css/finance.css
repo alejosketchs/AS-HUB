@@ -490,3 +490,20 @@ html[data-theme="dark"] .finInboxFacts .finInboxDestination{border-top-color:#ff
 .finIgnoredToggle[aria-pressed="true"]{background:var(--fn-lime-soft);color:var(--fn-ink)}
 html[data-theme="dark"] .finIgnoredToggle{border-color:#ffffff40}
 @media(max-width:640px){.finIgnoredToggle{margin-left:0;min-height:40px}}
+
+/* Estado financiero conciliado: contenido privado, sin datos en código. */
+.finSnapshot{margin-bottom:18px}
+.finSnapshotGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.finSnapshotGrid>div{display:flex;min-width:0;flex-direction:column;gap:7px;border:1px solid currentColor;border-radius:9px;padding:14px}
+.finSnapshotGrid span{font-size:.78rem;line-height:1.25;opacity:.78;font-weight:700}
+.finSnapshotGrid b{font-size:clamp(1rem,2.1vw,1.45rem);overflow-wrap:anywhere;line-height:1.25}
+.finSnapshotSection{margin-top:20px;padding-top:12px;border-top:1px solid currentColor}
+.finSnapshotSection h3{margin:0 0 8px;font-size:1.05rem}
+.finSnapshotRow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent);padding:12px 2px;overflow-wrap:anywhere}
+.finSnapshotRow>div{min-width:0;flex:1;display:grid;gap:4px}
+.finSnapshotRow small,.finDebtNotes{font-size:.76rem;line-height:1.45;display:block;opacity:.8}
+.finSnapshotRow strong{flex:none;font-size:.9rem;text-align:right;max-width:44%}
+.finDebtNotes{margin:5px 0;white-space:normal}
+.finSnapshotSection summary{cursor:pointer;font-weight:800;padding:6px 0}
+@media(max-width:750px){.finSnapshotGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.finSnapshotGrid>div{padding:10px}.finSnapshotRow{gap:8px}.finSnapshotRow strong{font-size:.79rem}}
+@media(max-width:350px){.finSnapshotGrid{grid-template-columns:1fr}}

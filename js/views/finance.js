@@ -1,5 +1,5 @@
 // AS HUB — AS FINANZAS (copiloto financiero)
-import { Finance, watch, unwatch, readCache, writeCache } from '../db.js';
+import { Finance, sb, watch, unwatch, readCache, writeCache } from '../db.js';
 import {
   $, $$, html, raw, esc, money, num, toast, sheet, confirmSheet,
   todayISO, addDays, monthRange, pct, dayOf,
@@ -17,6 +17,7 @@ import {
 
 /* ============================ constantes ============================ */
 const TABS = [
+  { id: 'estado', label: 'Estado financiero' },
   { id: 'movimientos', label: 'Movimientos' },
   { id: 'presupuesto', label: 'Presupuesto' },
   { id: 'ahorros', label: 'Ahorros' },
@@ -73,7 +74,7 @@ let state = {
   weekOffset: 0,
   profiles: [], cats: [], subs: [], tx: [], budgets: [], goals: [], debts: [],
   cardProfiles: [], inboxPending: [], merchantRules: [], changeReqs: [],
-  loaded: false,
+  loaded: false, snapshot: null, cashOverride: null,
 };
 
 /* ============================ utilidades ============================ */
@@ -171,7 +172,14 @@ const isRefund = (t) => isIncome(t) && !!refundCatId() && t.category_id === refu
 const totals = (list) => calcTotals(list, { refundCatId: refundCatId() });
 
 /** Saldo disponible: saldo inicial más todo lo que entró menos todo lo que salió. */
+function liquidityAtCutoff() {
+  return state.snapshot ? sumBy((state.snapshot.assets||[]).filter(a=>a.type==='liquid'),amt) : null;
+}
+function balanceDate() { return state.cashOverride?.asOf || state.snapshot?.cutoff || ''; }
 function saldo() {
+  if(state.cashOverride?.amount != null && Number.isFinite(Number(state.cashOverride.amount))) return n(state.cashOverride.amount);
+  const confirmed=liquidityAtCutoff();
+  if(confirmed!==null)return confirmed;
   const t = totals(state.tx);
   return n(profile()?.opening_balance) + t.cashIn - t.cashOut;
 }
@@ -181,6 +189,17 @@ const fixedLines = () => activeBudgets().filter((b) => b.kind === 'fixed' && b.p
 const savingLines = () => activeBudgets().filter((b) => b.kind === 'saving' && b.period !== 'week');
 const weeklyLines = () => activeBudgets().filter((b) => b.period === 'week');
 const weeklyTotal = () => sumBy(weeklyLines(), amt);
+const monthlyVariableLines=()=>activeBudgets().filter(b=>b.kind==='variable'&&b.period!=='week');
+const variableLines=()=>[...weeklyLines(),...monthlyVariableLines()];
+function weekAllocation(b,start,end) {
+  if(b.period==='week')return amt(b);
+  let amount=0;
+  for(let day=start;day<=end;day=addDays(day,1)){
+    const [y,m]=day.split('-').map(Number);
+    amount+=amt(b)/dayNum(monthRange(y,m).to);
+  }
+  return Math.round(amount);
+}
 
 /** Un gasto fijo se da por pagado cuando hay un movimiento del mes con su
  *  subcategoría o con su nombre en la descripción. */
@@ -197,7 +216,7 @@ function fixedStatus(list) {
 
 /** Línea semanal a la que pertenece un gasto: primero por subcategoría, luego por categoría. */
 function weekLineFor(t) {
-  const lines = weeklyLines();
+  const lines = variableLines();
   return lines.find((b) => b.subcategory_id && b.subcategory_id === t.subcategory_id)
     || lines.find((b) => !b.subcategory_id && b.category_id === t.category_id)
     || null;
@@ -207,9 +226,9 @@ function weekReport(offset = 0) {
   const { start, end } = weekRange(offset);
   // Solo gasto variable real: los fijos tienen su propio plan y los reembolsables vuelven.
   const week = txBetween(start, end).filter(isVarTx);
-  const items = weeklyLines().map((b) => {
+  const items = variableLines().map((b) => {
     const spent = sumBy(week.filter((t) => weekLineFor(t)?.id === b.id), amt);
-    const budget = n(b.amount);
+    const budget = weekAllocation(b,start,end);
     const used = budget ? Math.round((spent / budget) * 100) : (spent ? 100 : 0);
     return { b, spent, budget, left: budget - spent, used, sem: semaforo(used) };
   });
@@ -220,7 +239,7 @@ function weekReport(offset = 0) {
   });
   return {
     start, end, items, groups, other,
-    budget: weeklyTotal(),
+    budget: sumBy(items,i=>i.budget),
     spent: sumBy(items, (i) => i.spent),
     left: sumBy(items, (i) => Math.max(0, i.left)),
   };
@@ -249,7 +268,7 @@ function monthEngine(year = state.year, month = state.month) {
   else if (today >= from) elapsed = dayNum(today);
   const elapsedPct = Math.round((elapsed / daysInMonth) * 100);
 
-  const varBudget = Math.round(weeklyTotal() * (daysInMonth / 7));
+  const varBudget = Math.round(weeklyTotal() * (daysInMonth / 7)) + sumBy(monthlyVariableLines(),amt);
   const fixed = fixedStatus(list);
   const fixedPlanned = sumBy(fixedLines(), amt);
   const fixedPaid = sumBy(fixed, (f) => f.paid);
@@ -291,7 +310,7 @@ function freeMoney() {
   const { to } = monthRange(y, m);
   // Semanas que faltan después de esta, dentro del mes.
   const daysAfter = Math.max(0, diffDays(wk.end, to));
-  const protectedBudget = Math.round(wk.left + weeklyTotal() * (daysAfter / 7));
+  const protectedBudget = Math.max(0,eng.varBudget-eng.t.variable);
   const debts = sumBy(state.debts.filter((d) => d.status !== 'paid'), amt);
   const reimb = reimbPending().total;
   const s = saldo();
@@ -301,7 +320,7 @@ function freeMoney() {
     protectedBudget,
     debts,
     reimb,
-    free: s - eng.fixedPending - protectedBudget - debts + reimb,
+    free: s - eng.fixedPending - protectedBudget - debts,
     week: wk,
     eng,
   };
@@ -339,17 +358,25 @@ function hormigaTx(list) {
 }
 
 /* ============================ carga ============================ */
+async function privateFinanceRecord(pid,type) {
+  const {data,error}=await sb.from('suite_data').select('payload')
+    .like('id','finance:'+pid+':'+type+':%').order('id',{ascending:false}).limit(1);
+  if(error)throw error;
+  return data?.[0]?.payload || null;
+}
 async function loadAll({ silent = false } = {}) {
   const pid = state.profileId;
-  const [profiles, cats, subs, tx, budgets, goals, debts, cardProfiles, inboxPending, merchantRules, changeReqs] = await Promise.all([
+  const [profiles, cats, subs, tx, budgets, goals, debts, cardProfiles, inboxPending, merchantRules, changeReqs, snapshot, cashOverride] = await Promise.all([
     Finance.profiles(), Finance.categories(), Finance.subcategories(),
     Finance.allTransactions(pid), Finance.budgets(pid), Finance.goals(pid), Finance.debts(pid),
     Finance.cardProfiles(), Finance.inboxPending(), Finance.merchantRules(pid),
     // Si la tabla aún no existe (migración sin correr), Finanzas sigue funcionando.
     Finance.changeRequestsPending(pid).catch(() => []),
+    privateFinanceRecord(pid,'state').catch(()=>state.snapshot),
+    privateFinanceRecord(pid,'cash').catch(()=>state.cashOverride),
   ]);
-  Object.assign(state, { profiles, cats, subs, tx, budgets, goals, debts, cardProfiles, inboxPending, merchantRules, changeReqs, loaded: true });
-  writeCache('fin:' + pid, { profiles, cats, subs, tx, budgets, goals, debts, cardProfiles, inboxPending, merchantRules, changeReqs });
+  Object.assign(state, { profiles, cats, subs, tx, budgets, goals, debts, cardProfiles, inboxPending, merchantRules, changeReqs, snapshot, cashOverride, loaded: true });
+  writeCache('fin:' + pid, { profiles, cats, subs, tx, budgets, goals, debts, cardProfiles, inboxPending, merchantRules, changeReqs, snapshot, cashOverride });
   aplicarAcento(profiles.find((x) => x.id === pid));
   if (!silent) toast('Finanzas al día');
   paint();
@@ -369,11 +396,12 @@ function statsHTML() {
     <div class="finPace finPace--${eng.pace.key}">${eng.pace.dot} ${eng.pace.text}</div>
     <div class="finStats finStats--home">
       <div class="finStat finStat--bal">
-        <span>Saldo disponible <button type="button" data-act="opening" aria-label="Ajustar saldo inicial">✎</button></span>
+        <span>Saldo ${balanceDate()?'confirmado':'disponible'} <button type="button" data-act="opening" aria-label="Ajustar saldo inicial">✎</button></span>
         <b>${money(fm.saldo)}</b>
+        ${balanceDate()?H`<small>Al ${balanceDate()} · no es saldo bancario en vivo</small>`:''}
       </div>
       <button class="finStat finStat--free" type="button" data-act="free-detail">
-        <span>Dinero realmente libre <i>ver cálculo</i></span>
+        <span>Margen estimado <i>ver cálculo</i></span>
         <b>${money(fm.free)}</b>
       </button>
       <div class="finStat finStat--week">
@@ -384,7 +412,7 @@ function statsHTML() {
       <div class="finStat finStat--sav">
         <span>Ahorro del mes</span>
         <b>${money(eng.t.saving)}</b>
-        <small>${eng.savingRate}% de tus ingresos</small>
+        <small>${eng.t.income?eng.savingRate+'% de tus ingresos':'Sin ingresos para calcular tasa'}</small>
       </div>
       <button class="finStat finStat--re" type="button" data-act="reconcile">
         <span>Reembolsos pendientes <i>${re.items.length ? 'conciliar' : ''}</i></span>
@@ -548,6 +576,7 @@ function viewPresupuesto() {
       </span>
     </div>`).join('');
 
+  const monthlyRows=monthlyVariableLines().map(b=>html`<div class="finLine" data-budget="${b.id}"><span>${b.name}</span><b>${money(b.amount)}</b><span class="finIcons" style="flex:none"><button type="button" data-act="bud-edit" aria-label="Editar">✎</button><button type="button" data-act="bud-del" aria-label="Eliminar">×</button></span></div>`).join('');
   const groupHTML = (g) => html`
     <section class="finGroup finGroup--${g.key}">
       <div class="finGroupHead">
@@ -610,7 +639,7 @@ function viewPresupuesto() {
           <div class="finBox finBox--var">
             <span>🎲 Variables del mes</span>
             <b>${money(eng.varBudget)}</b>
-            <small>${money(weeklyTotal())} por semana × ${weeksLabel} · usado ${money(eng.t.variable)}</small>
+            <small>${money(sumBy(monthlyVariableLines(),amt))} al mes${weeklyTotal()?' + '+money(weeklyTotal())+' por semana':''} · usado ${money(eng.t.variable)}</small>
           </div>
           <div class="finBox finBox--sav">
             <span>🐖 Ahorro planeado</span>
@@ -620,7 +649,7 @@ function viewPresupuesto() {
           <button class="finBox finBox--total" type="button" data-act="free-detail">
             <span>✦ Dinero realmente libre</span>
             <b>${money(fm.free)}</b>
-            <small>Saldo ${money(fm.saldo)} − fijos pendientes − presupuesto protegido − deudas + reembolsos · toca para ver el cálculo</small>
+            <small>Saldo ${money(fm.saldo)} − fijos pendientes − presupuesto protegido − deudas · toca para ver el cálculo</small>
           </button>
         </div>
 
@@ -630,11 +659,18 @@ function viewPresupuesto() {
           ${eng.fixed.length ? '' : H`<div class="finEmpty" style="padding:14px">Sin gastos fijos configurados.</div>`}
           <div class="finPanelFoot"><button class="finBtn finBtn--sm finBtn--plain" type="button" data-act="bud-new" data-kind="fixed">+ Gasto fijo</button></div>
 
-          <p class="finGroupTitle">🐖 Ahorro planeado · ${money(eng.savingPlanned)}</p>
+          <p class="finGroupTitle">Variables mensuales (prorrateadas por semana)</p>
+          ${raw(monthlyRows)}
+          ${monthlyRows?'':H`<div class="finEmpty" style="padding:14px">Sin variables mensuales configuradas.</div>`}
+          <div class="finPanelFoot"><button class="finBtn finBtn--sm finBtn--plain" type="button" data-act="bud-new" data-kind="variable">+ Variable mensual</button></div>
+          <p class="finGroupTitle">Ahorro planeado · ${money(eng.savingPlanned)}</p>
           ${raw(savingRows)}
           ${savingLines().length ? '' : H`<div class="finEmpty" style="padding:14px">Sin ahorro planeado.</div>`}
           <div class="finPanelFoot"><button class="finBtn finBtn--sm finBtn--plain" type="button" data-act="bud-new" data-kind="saving">+ Ahorro planeado</button></div>
         </div>
+        ${state.snapshot&&state.budgets.some(b=>b.active===false)?H`<details class="finDetails" style="margin-top:18px"><summary>Plan anterior en pausa (${state.budgets.filter(b=>b.active===false).length})</summary>
+          <p class="finNote">Conservado para revisión. No suma al presupuesto esencial actual.</p>
+          ${raw(state.budgets.filter(b=>b.active===false).map(b=>html`<div class="finLine" data-budget="${b.id}"><span>${b.name} · ${b.period==='week'?'semanal':'mensual'}</span><b>${money(b.amount)}</b><button class="finBtn finBtn--sm finBtn--plain" type="button" data-act="bud-resume">Reactivar</button></div>`).join(''))}</details>`:''}
       </div>
     </div>`;
 }
@@ -680,6 +716,7 @@ function viewAhorros() {
           </div>
         </article>`;
   }).join('')}</div>`) : H`<div class="finEmpty">Todavía no tienes metas. Crea la primera con “+ Nueva meta”.</div>`}
+      ${state.snapshot?H`<div class="finSnapshotSection"><h3>Inversiones al corte · no disponibles hoy</h3>${raw(snapshotAssets('investment'))}<p class="finNote">Meta de emergencia a 3 meses: <b>${money(state.snapshot.provisions?.emergencyTarget)}</b>. No se cuenta inversión bloqueada como efectivo ni se vuelve a sumar a metas antiguas.</p></div>`:''}
       <p class="finNote">Ahorrar no es gastar: cada ingreso a una meta crea un movimiento de tipo <b>Ahorro</b> que baja del saldo disponible sin sumar a tus gastos.</p>
     </div>`;
 }
@@ -1179,6 +1216,7 @@ function debtHTML(d) {
       </div>
       <b>${d.person}</b>
       <p>${d.concept || 'Sin concepto'}</p>
+      ${d.notes?H`<small class="finDebtNotes">${d.notes}</small>`:''}
       <small>Creada ${d.created_date || '—'}${paid && d.paid_at ? ' · pagada ' + d.paid_at.slice(0, 10) : ''}</small>
       ${!paid && d.due_date ? H`<p class="finDebtNext">📅 Próximo pago: <b>${d.due_date}</b>${d.due_date < todayISO() ? ' · vencida' : ''}</p>` : ''}
       <div class="finDebtActions">
@@ -1205,7 +1243,7 @@ function viewDeudas() {
       </div>
 
       <div class="finMini">
-        <div class="finMiniBox finMiniBox--pink"><span>DEUDA PENDIENTE TOTAL</span><b>${money(total)}</b></div>
+        <div class="finMiniBox finMiniBox--pink"><span>DEUDA REGISTRADA / ESTIMADA</span><b>${money(total)}</b></div>
         <div class="finMiniBox"><span>PAGADA HISTÓRICAMENTE</span><b>${money(historico)}</b></div>
         <div class="finMiniBox"><span>PRÓXIMO PAGO</span><b>${next ? next.due_date : '—'}</b>${next ? H`<small>${next.person} · ${money(next.amount)}</small>` : ''}</div>
       </div>
@@ -1214,6 +1252,7 @@ function viewDeudas() {
     ? H`<div class="finDebts">${raw(pendientes.map(debtHTML).join(''))}</div>`
     : H`<div class="finEmpty">Sin deudas pendientes. 🎉</div>`}
 
+      ${state.snapshot?H`<p class="finNote">Saldos base estimados al corte; verifica exigibilidad. El mínimo anterior no se duplica como deuda.</p>${raw(snapshotObligations())}`:''}
       ${pagadas.length ? H`
         <details class="finDetails" style="margin-top:18px">
           <summary>▸ Deudas archivadas (${num(pagadas.length)}) · ${money(historico)}</summary>
@@ -1312,6 +1351,7 @@ function viewEstadisticas() {
     </div>`;
 
   return html`
+    ${state.snapshot?raw(snapshotOverview(true)):''}
     <div class="finPanel" style="margin-bottom:20px">
       <div class="finPanelHead">
         <div><span class="finTag">Radiografía</span><h2>Estadísticas</h2><p>${label}</p></div>
@@ -1320,9 +1360,9 @@ function viewEstadisticas() {
         <div class="finStat finStat--in"><span>Ingresos del mes</span><b>${money(eng.t.income)}</b><small>sin contar reembolsos</small></div>
         <div class="finStat finStat--out"><span>Gastos reales</span><b>${money(eng.t.expense)}</b><small>fijos ${money(eng.t.fixed)} · variables ${money(eng.t.variable)}</small></div>
         <div class="finStat finStat--sav"><span>Ahorros realizados</span><b>${money(eng.t.saving)}</b><small>no cuentan como gasto</small></div>
-        <div class="finStat finStat--bal"><span>Saldo disponible</span><b>${money(fm.saldo)}</b><small>hoy, en la cuenta</small></div>
+        <div class="finStat finStat--bal"><span>Saldo disponible</span><b>${money(fm.saldo)}</b><small>${balanceDate()?'confirmado al '+balanceDate():'según registros'}</small></div>
         <div class="finStat finStat--free"><span>Dinero realmente libre</span><b>${money(fm.free)}</b><small>sin tocar obligaciones ni plan</small></div>
-        <div class="finStat"><span>Tasa de ahorro</span><b>${eng.savingRate}%</b><small>ahorro ÷ ingresos × 100</small></div>
+        <div class="finStat"><span>Tasa de ahorro</span><b>${eng.t.income?eng.savingRate+'%':'N/D'}</b><small>ahorro ÷ ingresos × 100</small></div>
       </div>
     </div>
 
@@ -1397,8 +1437,39 @@ function viewEstadisticas() {
     </div>`;
 }
 
+/* ============================ estado financiero conciliado ============================ */
+function snapshotAssets(type) {
+  return (state.snapshot?.assets||[]).filter(a=>!type||a.type===type).map(a=>html`<div class="finSnapshotRow"><div><b>${a.label}</b><small>${a.certainty}${a.maturity?' · vence '+a.maturity:''}${a.yieldExpected!=null?' · rendimiento esperado '+money(a.yieldExpected):''}</small></div><strong>${money(a.amount)}</strong></div>`).join('');
+}
+function snapshotObligations() {
+  const rows=state.snapshot?.obligations||[];
+  if(!rows.length)return '';
+  return html`<details class="finDetails finSnapshotSection"><summary>Obligaciones próximas y contingencias (${rows.length})</summary><p class="finNote">No se suman a la deuda pendiente. Fechas y estimaciones no prueban mora ni son pagos.</p>
+    ${raw(rows.map(o=>html`<div class="finSnapshotRow"><div><b>${o.name}</b><small>${o.entity} · ${o.when}</small><small>${o.certainty}</small><small>${o.action}</small></div><strong>${o.estimate==null?'Por verificar':money(o.estimate)}</strong></div>`).join(''))}</details>`;
+}
+function snapshotOverview(compact=false) {
+  const a=state.snapshot;if(!a)return '';
+  const cash=liquidityAtCutoff(),assets=sumBy(a.assets||[],amt),debt=n(a.debtBase),monthly=n(a.essentialMonthly);
+  return html`<section class="finPanel finSnapshot"><div class="finPanelHead"><div><span class="finTag finTag--lime">CORTE ${a.cutoff}</span><h2>Estado financiero</h2><p>Declaración y conciliación · cifras estimadas cuando se indica</p></div></div>
+    <div class="finSnapshotGrid"><div><span>Liquidez al corte</span><b>${money(cash)}</b></div><div><span>Deuda base estimada</span><b>${money(debt)}</b></div><div><span>Activos identificados</span><b>${money(assets)}</b></div><div><span>Patrimonio estimado</span><b>${money(assets-debt)}</b></div><div><span>Gasto esencial mensual</span><b>${money(monthly)}</b></div><div><span>Autonomía al corte</span><b>${monthly>0?(cash/monthly*30).toFixed(1)+' días':'N/D'}</b></div></div>
+    <p class="finNote">El patrimonio incluye bienes e inversiones, no es dinero disponible. Ingreso recurrente declarado: ${money(a.incomeRecurring)}. Este corte no sustituye futuras conciliaciones.</p>
+    ${compact?H`<button class="finBtn finBtn--sm finBtn--plain" type="button" data-tab="estado">Ver estado detallado</button>`:''}</section>`;
+}
+function viewEstado() {
+  if(!state.snapshot)return html`<div class="finPanel"><h2>Estado financiero</h2><p class="finNote">Aún no hay un corte conciliado disponible.</p></div>`;
+  const a=state.snapshot,pr=a.provisions||{},base=a.debtCutoff||{};
+  return html`${raw(snapshotOverview())}<div class="finTwo">
+    <section class="finPanel"><div class="finPanelHead"><div><span class="finTag">Activos al corte</span><h2>Liquidez y patrimonio</h2></div></div>${raw(snapshotAssets())}</section>
+    <section class="finPanel"><div class="finPanelHead"><div><span class="finTag finTag--lime">Plan de emergencia al corte</span><h2>Prioridades y proyección</h2></div></div>
+    <div class="finSnapshotGrid"><div><span>Faltante inmediato si mínimo sigue impago</span><b>${money(pr.immediateGap)}</b></div><div><span>Brecha mínima de supervivencia</span><b>${money(pr.survivalGap)}</b></div><div><span>Brecha de estabilización</span><b>${money(pr.stabilizationGap)}</b></div><div><span>Fondo emergencia a 3 meses</span><b>${money(pr.emergencyTarget)}</b></div></div>
+    <p class="finNote">${pr.notes||''} Horizonte: ${pr.projectionEnd||'—'}.</p>
+    <div class="finSnapshotSection"><h3>Tarjeta al corte</h3><div class="finSnapshotRow"><span>Saldo COP declarado</span><strong>${money(base.creditCOP)}</strong></div><div class="finSnapshotRow"><span>Saldo USD declarado</span><strong>USD ${num(base.creditUSD)}</strong></div><div class="finSnapshotRow"><span>TRM referencial</span><strong>${money(base.trm)}</strong></div><div class="finSnapshotRow"><span>Mínimo anterior provisionado (no sumado a deuda)</span><strong>${money(base.cardMinimumPrevious)}</strong></div><p class="finNote">${base.cardMinimumNote||''}</p></div></section>
+    </div><section class="finPanel" style="margin-top:18px">${raw(snapshotObligations())}</section>`;
+}
+
 /* ============================ pintado ============================ */
 const VIEWS = {
+  estado: viewEstado,
   movimientos: viewMovimientos,
   presupuesto: viewPresupuesto,
   ahorros: viewAhorros,
@@ -2194,15 +2265,15 @@ function freeSheet() {
     title: 'Dinero realmente libre',
     body: html`
       <div class="finCalc">
-        ${raw(line('Saldo disponible', fm.saldo))}
+        ${raw(line(balanceDate()?'Saldo confirmado al '+balanceDate():'Saldo disponible',fm.saldo))}
         ${raw(line('Gastos fijos pendientes del mes', fm.fixedPending, '−'))}
-        ${raw(line('Presupuesto semanal protegido', fm.protectedBudget, '−'))}
+        ${raw(line('Presupuesto variable restante del mes', fm.protectedBudget, '−'))}
         ${raw(line('Deudas pendientes', fm.debts, '−'))}
-        ${raw(line('Reembolsos por recibir', fm.reimb, '+'))}
+        <p class="finNote">Reembolsos pendientes: ${money(fm.reimb)}. No cuentan hasta recibirlos.</p>
         <div class="finCalcRow is-total"><span>Dinero realmente libre</span><b>${money(fm.free)}</b></div>
       </div>
       <p class="finNote">Es lo que puedes usar sin tocar obligaciones, presupuesto de la semana ni lo que falta del mes.
-      El presupuesto protegido es lo que te queda esta semana más las semanas que faltan del mes.</p>`,
+      El presupuesto protegido es el remanente mensual de variables. Si el saldo proviene de un corte, el margen es una estimación.</p>`,
     actions: [{ label: 'Cerrar', onClick: ({ close }) => close() }],
   });
 }
@@ -2289,6 +2360,7 @@ function budgetSheet(b, { period = b?.period || 'month', kind = b?.kind || 'fixe
   };
   const catOpts = () => state.cats.filter((c) => c.kind === 'fixed' || c.kind === 'variable');
   const titles = {
+    variable: b ? 'Editar variable mensual' : 'Nueva variable mensual',
     week: b ? 'Editar categoría semanal' : 'Nueva categoría semanal',
     fixed: b ? 'Editar gasto fijo' : 'Nuevo gasto fijo',
     saving: b ? 'Editar ahorro planeado' : 'Nuevo ahorro planeado',
@@ -2300,7 +2372,7 @@ function budgetSheet(b, { period = b?.period || 'month', kind = b?.kind || 'fixe
       <div class="finForm">
         ${raw(field('Nombre', `<input type="text" data-f="name" value="${esc(data.name)}" placeholder="${weekly ? 'Mercado, Gasolina…' : 'Arriendo, Spotify…'}">`))}
         ${raw(field(weekly ? 'Presupuesto semanal' : 'Monto del mes', `<input type="text" inputmode="numeric" autocomplete="off" data-f="amount" data-money value="${formatCOPInput(data.amount)}" placeholder="$0">`))}
-        ${weekly ? raw(field('Grupo', `<select data-f="group_key">
+        ${(weekly||data.kind==='variable') ? raw(field('Grupo', `<select data-f="group_key">
           <option value="need" ${data.group_key === 'need' ? 'selected' : ''}>Necesidades</option>
           <option value="life" ${data.group_key === 'life' ? 'selected' : ''}>Vida / disfrute</option>
         </select>`)) : ''}
@@ -2323,7 +2395,7 @@ function budgetSheet(b, { period = b?.period || 'month', kind = b?.kind || 'fixe
       get('category_id').addEventListener('change', () => { data.subcategory_id = ''; paintSubs(); });
       r.__save = async () => {
         const catId = get('category_id').value || null;
-        if (weekly && !catId) return toast('Elige una categoría', 'err');
+        if ((weekly||data.kind==='variable') && !catId) return toast('Elige una categoría', 'err');
         const amount = parseCOP(get('amount').value);
         if (!Number.isFinite(amount) || amount < 0) return toast('Escribe un monto válido', 'err');
         const name = get('name').value.trim() || catById(catId)?.name || '';
@@ -2337,7 +2409,7 @@ function budgetSheet(b, { period = b?.period || 'month', kind = b?.kind || 'fixe
           amount,
           period,
           is_weekly: weekly,
-          group_key: weekly ? get('group_key').value : '',
+          group_key: (weekly||data.kind==='variable') ? get('group_key').value : '',
         };
         try {
           if (b) await Finance.updateBudget(b.id, payload);
@@ -2399,6 +2471,18 @@ function wire() {
       });
     }
     if (act === 'opening') {
+      if(state.snapshot) return simpleSheet({
+        title:'Saldo líquido confirmado',
+        note:'Actualiza efectivo, cuenta y bolsillo en conjunto, sin inversiones ni reembolsos pendientes. No crea movimientos.',
+        fields:[{key:'amount',label:'Liquidez real total (COP)',type:'number',value:saldo()}],
+        onSave:async(v)=>{
+          const amount=Number(v.amount);
+          if(!Number.isFinite(amount)||amount<0)throw new Error('Saldo inválido');
+          const asOf=todayISO();
+          const {error}=await sb.from('suite_data').upsert({id:'finance:'+state.profileId+':cash:'+asOf,payload:{asOf,amount},updated_at:new Date().toISOString()});
+          if(error)throw error;
+        },
+      });
       return simpleSheet({
         title: 'Saldo inicial',
         note: `El saldo disponible se calcula sumando todos tus movimientos a este saldo inicial. Hoy marca ${money(saldo())}: ajusta el inicial para que coincida con tu cuenta.`,
@@ -2441,6 +2525,12 @@ function wire() {
       const id = btn.closest('[data-budget]')?.dataset.budget;
       const b = state.budgets.find((x) => x.id === id);
       return budgetSheet(b);
+    }
+    if (act === 'bud-resume') {
+      const id=btn.closest('[data-budget]')?.dataset.budget;
+      return confirmSheet('Reactivar presupuesto','Esta línea volverá a sumar al plan vigente.',async()=>{
+        try{await Finance.updateBudget(id,{active:true});await loadAll({silent:true});toast('Línea reactivada');}catch{toast('No se pudo reactivar','err');}
+      });
     }
     if (act === 'bud-del') {
       const id = btn.closest('[data-budget]').dataset.budget;
@@ -2604,7 +2694,7 @@ export async function render(container) {
   const today = todayISO();
   state.year = Number(today.slice(0, 4));
   state.month = Number(today.slice(5, 7));
-  state.tab = 'movimientos';
+  state.tab = 'estado';
   state.showIgnored = false;
   state.weekOffset = 0;
 
@@ -2618,7 +2708,7 @@ export async function render(container) {
 
   watch('finance', ['finance_transactions', 'budgets', 'savings_goals', 'debts',
     'finance_categories', 'finance_subcategories', 'profiles',
-    'finance_card_profiles', 'finance_email_inbox', 'finance_merchant_rules', 'finance_change_requests'],
+    'finance_card_profiles', 'finance_email_inbox', 'finance_merchant_rules', 'finance_change_requests','suite_data'],
   () => loadAll({ silent: true }));
 }
 

@@ -164,7 +164,7 @@ main{padding-bottom:calc(var(--nav-h) + var(--safe-b) + 26px)}
 .empty p{font-size:13px;font-weight:600;max-width:34ch}
 .skeleton{height:66px;background:linear-gradient(90deg,#ffffff0f,#ffffff1c,#ffffff0f);background-size:200% 100%;animation:shine 1.2s linear infinite;border:2px solid #ffffff14}
 @keyframes shine{to{background-position:-200% 0}}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(3,1fr);height:calc(var(--nav-h) + var(--safe-b));padding-bottom:var(--safe-b);background:var(--cream);border-top:4px solid var(--ink)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(4,1fr);height:calc(var(--nav-h) + var(--safe-b));padding-bottom:var(--safe-b);background:var(--cream);border-top:4px solid var(--ink)}
 .tabbar a{display:grid;place-items:center;gap:3px;color:var(--ink);font:900 8.5px var(--mono);letter-spacing:.6px;text-transform:uppercase}
 .tabbar a span{font-size:19px;line-height:1}
 .tabbar a.is-on{background:var(--ink);color:var(--lime)}

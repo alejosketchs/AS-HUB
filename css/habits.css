@@ -1,0 +1,35 @@
+
+.hab-view{max-width:1060px;margin:0 auto;padding:24px 0 48px;color:var(--text)}
+.hab-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:0 0 23px;flex-wrap:wrap}
+.hab-head>div>span{font:900 11px var(--mono);letter-spacing:.12em;color:#c93b89}
+.hab-head h1{font:1000 clamp(34px,5vw,54px)/1 var(--sans);letter-spacing:-.055em;margin:8px 0}
+.hab-head p,.hab-foot{font-size:13px;opacity:.75;margin:0}
+.hab-today{display:grid;justify-items:center;padding:10px 17px;background:#ff86cb;color:#141414;border:2px solid #141414;box-shadow:4px 4px 0 #141414}
+.hab-today strong{font:1000 32px/1 var(--mono)}.hab-today small{font:800 10px var(--mono);margin-top:5px}
+.hab-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.hab-card{--hab-accent:#ff86cb;min-width:0;display:grid;gap:13px;align-content:start;border:2px solid var(--ink,#141414);background:var(--cream,#fffbed);color:var(--ink,#141414);padding:18px;box-shadow:4px 4px 0 var(--ink,#141414);border-top:7px solid var(--hab-accent)}
+.hab-card[data-habit=gym]{--hab-accent:#f7a04b}.hab-card[data-habit=reader]{--hab-accent:#b1d94d}.hab-card[data-habit=meditation]{--hab-accent:#b7a0f5}.hab-card[data-habit=music]{--hab-accent:#ff86cb}
+.hab-card header{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.hab-icon{width:44px;height:44px;display:grid;place-items:center;background:var(--hab-accent);font-size:23px;flex:none;border:2px solid #141414}
+.hab-card header>div{flex:1;min-width:110px}.hab-card h2{margin:0;font:950 18px/1.1 var(--sans);letter-spacing:-.035em}
+.hab-card header p{font-size:11px;line-height:1.4;margin:4px 0 0;opacity:.75}
+.hab-badge{padding:6px 7px;font:850 9px/1.15 var(--mono);border:1px solid currentColor;white-space:nowrap}
+.hab-card[data-done=true] .hab-badge{background:var(--hab-accent);color:#141414;border:1px solid #141414}
+.hab-count{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hab-count small{display:block;font:800 10px var(--mono);opacity:.72;letter-spacing:.05em;margin-bottom:4px}
+.hab-count strong{font:1000 42px/1 var(--mono);letter-spacing:-.075em}.hab-count strong span{font-size:19px;opacity:.65;letter-spacing:-.04em}
+.hab-target{text-align:right}.hab-target b{font:850 18px/1.2 var(--sans)}
+.hab-meter,.hab-book-progress{height:8px;border:1px solid currentColor;overflow:hidden}.hab-meter i,.hab-book-progress i{display:block;height:100%;background:var(--hab-accent)}
+.hab-detail{min-height:50px;display:grid;gap:5px;font-size:13px;line-height:1.35;overflow-wrap:anywhere}.hab-detail span{opacity:.77;font-size:12px}.hab-book-progress{height:5px}
+.hab-form{display:grid;gap:8px;padding-top:8px;border-top:1px solid currentColor}.hab-form label{display:grid;gap:4px;font-size:11px;font-weight:800}
+.hab-form input{min-width:0;width:100%;padding:8px 10px;border:1px solid currentColor;background:transparent;color:inherit;font:600 15px var(--sans);min-height:38px}
+.hab-book-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.hab-primary{padding:10px 13px;min-height:40px;border:2px solid #141414;background:var(--hab-accent,#ff86cb);color:#141414;box-shadow:3px 3px 0 #141414;font:850 13px var(--sans);cursor:pointer}
+.hab-primary:disabled{opacity:.55;cursor:wait}.hab-primary:focus-visible,.hab-chat:focus-visible{outline:3px solid #b94b9a;outline-offset:2px}
+.hab-done,.hab-rest{padding:10px;border:1px solid currentColor;font-size:13px;font-weight:750}.hab-done{background:color-mix(in srgb,var(--hab-accent) 23%,transparent)}
+.hab-chat{font:800 12px var(--sans);text-decoration:underline;color:inherit;justify-self:start}
+.hab-history{border-top:1px solid currentColor;font-size:12px;padding-top:10px;min-width:0}.hab-history summary{cursor:pointer;font-weight:800}
+.hab-history ul{list-style:none;margin:8px 0;padding:0;max-height:220px;overflow:auto}.hab-history li{display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid #80808030}.hab-history small{font-size:10px;white-space:nowrap;opacity:.75}.hab-history p{font-size:11px;line-height:1.5;opacity:.7}
+.hab-foot{margin-top:18px}.hab-empty{padding:18px;border:2px solid currentColor}
+html[data-theme=dark] .hab-card{background:#242936;color:#f4efe6;border-color:#e9e2d8;box-shadow:4px 4px 0 #e9e2d8;border-top-color:var(--hab-accent)}
+@media(max-width:740px){.hab-view{padding:12px 0 32px}.hab-grid{grid-template-columns:1fr;gap:14px}.hab-card{padding:14px}.hab-head{margin-bottom:15px}.hab-today strong{font-size:25px}}

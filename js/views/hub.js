@@ -82,6 +82,11 @@ export async function render(root) {
           <span><small>GESTIONAR MIS RECURSOS</small><b>Finanzas</b></span>
           <span aria-hidden="true" class="visionArrow">↗</span>
         </a>
+        <a href="#/habitos" class="visionAction visionAction--habits">
+          <span class="visionActionIcon" aria-hidden="true">✦</span>
+          <span><small>UN DÍA A LA VEZ</small><b>Hábitos</b></span>
+          <span aria-hidden="true" class="visionArrow">↗</span>
+        </a>
       </section>
       <footer class="hubFoot visionFoot">
         <b>AS HOME · PERSONAL</b>

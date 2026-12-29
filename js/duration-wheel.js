@@ -7,6 +7,22 @@ export function wheelValue(value, delta, min, max, wrap = false) {
   if (wrap) return min + ((candidate - min) % (max - min + 1) + (max - min + 1)) % (max - min + 1);
   return Math.max(min, Math.min(max, candidate));
 }
+// Keep existing exact minute values until a gesture; every scroll row then lands on a five-minute tick.
+export function minuteWheelValue(value, delta, min, max, wrap=false) {
+  const ticks=[];
+  for(let n=Math.ceil(min/5)*5;n<=max;n+=5)ticks.push(n);
+  if(!ticks.length||ticks[0]!==min)ticks.unshift(min);
+  if(ticks.at(-1)!==max && !wrap)ticks.push(max);
+  if(!delta)return Math.min(max,Math.max(min,value));
+  const i=ticks.indexOf(value);
+  let next;
+  if(i>=0)next=i+delta;
+  else if(delta>0){const j=ticks.findIndex(n=>n>value);next=(j<0?ticks.length:j)+delta-1;}
+  else {const j=ticks.findLastIndex(n=>n<value);next=j+delta+1;}
+  if(wrap)return ticks[((next%ticks.length)+ticks.length)%ticks.length];
+  return ticks[Math.max(0,Math.min(ticks.length-1,next))];
+}
+const stepped=(value,delta,min,max,wrap,unit)=>unit==='hours'?wheelValue(value,delta,min,max,wrap):minuteWheelValue(value,delta,min,max,wrap);
 function wheelHTML(label, value, {unit, min = 0, max, wrap = false, id = '', data = ''}) {
   return `<div class="tgs-wheel-col"><span class="tgs-wheel-label">${label}</span>
   <div class="tgs-wheel" data-wheel data-min="${min}" data-max="${max}" data-wrap="${wrap}" data-unit="${unit}" role="spinbutton" tabindex="0" aria-label="${label}" aria-valuemin="${min}" ${unit === 'hours' ? '' : 'aria-valuemax="'+max+'"'} aria-valuenow="${value}">
@@ -32,8 +48,10 @@ export function setWheel(el, value, max = Number(el.dataset.max)) {
   el.setAttribute('aria-valuetext', current + (el.dataset.unit === 'hours' ? ' horas' : ' minutos'));
   el.querySelectorAll('[data-offset]').forEach(row=>{
     const offset = Number(row.dataset.offset);
-    const next = current+offset, clipped = !wrap && (next<min||next>max);
-    row.textContent = clipped ? '' : String(wheelValue(current,offset,min,max,wrap)).padStart(2,'0');
+    const next=stepped(current,offset,min,max,wrap,el.dataset.unit);
+    const prev=stepped(current,offset-Math.sign(offset),min,max,wrap,el.dataset.unit);
+    const clipped=!wrap&&offset!==0&&next===prev;
+    row.textContent = clipped ? '' : String(next).padStart(2,'0');
     row.classList.toggle('is-empty',clipped);
   });
 }
@@ -42,12 +60,12 @@ export function mountWheels(root) {
     if(el.dataset.bound) return; el.dataset.bound='1';
     const input=el.querySelector('input');
     let lastY=0, dragId=null, slide=0, moved=false, scroll=0, digits='', digitAt=0, startOffset=0;
-    const move=(n)=>{ const value=wheelValue(Number(input.value),n,Number(el.dataset.min),Number(el.dataset.max),el.dataset.wrap==='true');setWheel(el,value); };
+    const move=(n)=>{ const value=stepped(Number(input.value),n,Number(el.dataset.min),Number(el.dataset.max),el.dataset.wrap==='true',el.dataset.unit);setWheel(el,value); };
     setWheel(el,Number(input.value));
     el.addEventListener('wheel',e=>{
       if(!e.deltaY) return; e.preventDefault();
       scroll+=e.deltaMode===1?e.deltaY*40:e.deltaMode===2?e.deltaY*200:e.deltaY;
-      const steps=Math.trunc(scroll/40); if(steps){scroll-=steps*40;move(Math.max(-5,Math.min(5,steps)));}
+      const steps=Math.trunc(scroll/40); if(steps){scroll=el.dataset.unit==='hours'?scroll-steps*40:0;move(el.dataset.unit==='hours'?Math.max(-5,Math.min(5,steps)):Math.sign(steps));}
     },{passive:false});
     el.addEventListener('pointerdown',e=>{
       if(e.button!==0||dragId!==null)return;

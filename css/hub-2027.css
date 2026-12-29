@@ -46,3 +46,5 @@
   .visionActions {grid-template-columns:1fr;gap:9px;margin-top:16px;}
   .visionAction {padding:11px 12px;}
 }
+
+.visionAction--habits{background:#ff86cb;grid-column:1/-1}

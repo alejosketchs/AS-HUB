@@ -8,6 +8,7 @@ const routes = {
   '/': () => import('./views/hub.js'),
   '/tareas': () => import('./views/tasks.js'),
   '/finanzas': () => import('./views/finance.js'),
+  '/habitos': () => import('./views/habits.js'),
 };
 
 let current = null;
